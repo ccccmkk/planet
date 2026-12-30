@@ -4,7 +4,7 @@ import { R, heightAt, normalAt, boxesAt, waterAt } from './world.js';
 export const GRAV = 20;
 export const TYPES = { // 반쪽 크기, 무게, 물에 뜨는 힘(무게의 배수)
   crate: { h: [.6, .6, .6], m: 4, f: 2.2, name: '상자' }, log: { h: [.38, .38, 1.7], m: 6, f: 2.4, name: '통나무' }, plank: { h: [.95, .13, 1.5], m: 3, f: 3.4, name: '판자' },
-  rock: { h: [.62, .52, .62], m: 11, f: .35, name: '바위' }, balloon: { h: [.55, .65, .55], m: .5, f: 20, lift: 150, name: '풍선' }, rocket: { h: [.32, .32, .75], m: 2, f: 1.2, thrust: 130, name: '로켓' }, mong: { h: [.4, .36, .4], m: 1.6, f: 3, name: '몽실이' }, seat: { h: [.45, .5, .45], m: 1.5, f: 1.6, name: '조종석' },
+  rock: { h: [.62, .52, .62], m: 11, f: .35, name: '바위' }, balloon: { h: [.55, .65, .55], m: .5, f: 20, lift: 168, name: '풍선' }, rocket: { h: [.32, .32, .75], m: 2, f: 1.2, thrust: 130, name: '로켓' }, mong: { h: [.4, .36, .4], m: 1.6, f: 3, name: '몽실이' }, seat: { h: [.45, .5, .45], m: 1.5, f: 1.6, name: '조종석' },
 };
 for (const k in TYPES) { // 접점: 겉면을 따라 0.8 간격
   const t = TYPES[k], [x, y, z] = t.h, L = h => { const n = Math.max(1, Math.round(h * 2 / .95)); return Array.from({ length: n + 1 }, (_, i) => -h + 2 * h * i / n); }; t.hv = new V(x, y, z); t.rad = t.hv.length(); t.pts = [];
@@ -46,20 +46,15 @@ function squareUp(q) { // 가장 가까운 90도 회전
   for (const i of col) { let k = -1; for (let n = 0; n < 3; n++) if (!used[n] && (k < 0 || Math.abs(e[i * 3 + n]) > Math.abs(e[i * 3 + k]))) k = n; used[k] = 1; v[i] = AX[k].clone().multiplyScalar(Math.sign(e[i * 3 + k]) || 1); }
   const last = 3 - col[0] - col[1]; v[last] = new V().crossVectors(v[(last + 1) % 3], v[(last + 2) % 3]); return new Q().setFromRotationMatrix(m4.makeBasis(v[0], v[1], v[2]));
 }
-export function snap(o) { // 가장 가까운 짝과, 붙었을 때의 자리
-  let best = null, bd = 1.0;
-  for (const t of bodies) { if (t === o || t.held || t.p.distanceTo(o.p) > t.rad + o.rad + 1) continue;
-    for (const s of o.parts) for (const u of t.parts) {
-      const S = s.box, U = u.box; if (S.c.distanceTo(U.c) > S.rad + U.rad + .8) continue;
-      a.subVectors(S.c, U.c).applyQuaternion(U.iq); b.set(Math.max(-U.h.x, Math.min(U.h.x, a.x)), Math.max(-U.h.y, Math.min(U.h.y, a.y)), Math.max(-U.h.z, Math.min(U.h.z, a.z))).applyQuaternion(U.q).add(U.c);
-      a.subVectors(b, S.c).applyQuaternion(S.iq); c.set(Math.max(-S.h.x, Math.min(S.h.x, a.x)), Math.max(-S.h.y, Math.min(S.h.y, a.y)), Math.max(-S.h.z, Math.min(S.h.z, a.z))); const d = c.distanceTo(a); if (d < bd) { bd = d; best = { t, s, u }; }
-    } }
-  if (!best) return null;
-  const { s, u } = best, rq = squareUp(q1.copy(u.wq).invert().multiply(s.wq)), h = TYPES[s.t].h, H = TYPES[u.t].h;
-  const e = [0, 0, 0]; for (let i = 0; i < 3; i++) { a.copy(AX[i]).applyQuaternion(rq); e[0] += Math.abs(a.x) * h[i]; e[1] += Math.abs(a.y) * h[i]; e[2] += Math.abs(a.z) * h[i]; }
-  a.subVectors(s.wp, u.wp).applyQuaternion(q1.copy(u.wq).invert()); const d = [a.x, a.y, a.z], gap = d.map((x, i) => Math.abs(x) - H[i] - e[i]), k = gap.indexOf(Math.max(...gap));
-  for (let i = 0; i < 3; i++) if (i === k) d[i] = Math.sign(d[i] || 1) * (H[i] + e[i] - .01); else { const m = Math.max(0, H[i] + e[i] - .25); d[i] = Math.max(-m, Math.min(m, Math.round(d[i] / .3) * .3)); if (Math.abs(d[i]) < .29) d[i] = 0; }
-  best.p = new V(...d).applyQuaternion(u.wq).add(u.wp); best.q = u.wq.clone().multiply(rq); return best;
+export const square = squareUp;
+export function siteAt(o, s, t, u, ax, sg, rq, off) { // o의 부품 s를 t의 부품 u, ax축 sg쪽 면에 붙였을 때의 자리. 겹치면 free가 false
+  const h = TYPES[s.t].h, H = TYPES[u.t].h, e = [0, 0, 0], d = [0, 0, 0]; for (let i = 0; i < 3; i++) { a.copy(AX[i]).applyQuaternion(rq); e[0] += Math.abs(a.x) * h[i]; e[1] += Math.abs(a.y) * h[i]; e[2] += Math.abs(a.z) * h[i]; }
+  for (let i = 0; i < 3; i++) if (i === ax) d[i] = sg * (H[i] + e[i] - .01); else if (off) { const m = Math.max(0, H[i] - Math.min(e[i], H[i])); d[i] = Math.max(-m, Math.min(m, Math.round(off[i] / .3) * .3)); if (Math.abs(d[i]) < .16) d[i] = 0; }
+  const r = { t, s, u, p: new V(...d).applyQuaternion(u.wq).add(u.wp), q: u.wq.clone().multiply(rq), free: true }, rel = r.q.clone().multiply(q1.copy(s.wq).invert());
+  for (const x of o.parts) { const p = c.subVectors(x.wp, s.wp).applyQuaternion(rel).add(r.p), q = rel.clone().multiply(x.wq); for (const y of t.parts) { a.subVectors(p, y.wp).applyQuaternion(y.box.iq); q1.copy(y.box.iq).multiply(q); const f = TYPES[x.t].h, G = TYPES[y.t].h; let ex = 0, ey = 0, ez = 0; for (let i = 0; i < 3; i++) { b.copy(AX[i]).applyQuaternion(q1); ex += Math.abs(b.x) * f[i]; ey += Math.abs(b.y) * f[i]; ez += Math.abs(b.z) * f[i]; } if (Math.abs(a.x) < G[0] + ex - .07 && Math.abs(a.y) < G[1] + ey - .07 && Math.abs(a.z) < G[2] + ez - .07) { r.free = false; return r; } } } return r;
+}
+export function snap(o) { // 가장 가까운 빈 자리 (시험과 키보드용)
+  let best = null, bd = 3; for (const t of bodies) if (t !== o && !t.held && t.p.distanceTo(o.p) < t.rad + o.rad + 2) for (const s of o.parts) for (const u of t.parts) { const rq = squareUp(q1.copy(u.wq).invert().multiply(s.wq)); for (let f = 0; f < 6; f++) { const x = siteAt(o, s, t, u, f >> 1, f & 1 ? -1 : 1, rq), d = x.p.distanceTo(s.wp); if (x.free && d < bd) { bd = d; best = x; } } } return best;
 }
 export function glue(o, sn) { // o를 sn 자리로 옮겨 하나로 합친다
   const { t, s } = sn, rel = sn.q.clone().multiply(s.wq.clone().invert()), from = s.wp.clone();
@@ -115,8 +110,9 @@ export function step(dt, vents = []) {
     if (o.held === 'net') { o.touch = 0; continue; } // 다른 사람이 움직이는 중: net.js가 자리를 맞춘다
     if (!o.held) F.addScaledVector(up, -GRAV * o.m);
     for (const s of o.parts) {
-      const t = TYPES[s.t], d = alt < 4 ? waterAt(s.wp) - s.wp.length() : -9, f = Math.max(0, Math.min(1, d / (t.rad * .9) + .5)); ra.subVectors(s.wp, o.p);
-      if (f > 0) { wet += t.m; b.copy(up).multiplyScalar(Math.min(t.f, 12) * f * t.m * GRAV); F.add(b); a.add(c.crossVectors(ra, b)); }
+      const t = TYPES[s.t]; ra.subVectors(s.wp, o.p);
+      if (alt < 4) { const z = t.h[2] > 1 ? t.h[2] * .72 : 0; for (const k of z ? [-1, 1] : [0]) { // 긴 물건은 앞뒤를 따로 띄워야 물 위에서 바로 선다
+        pt.set(0, 0, k * z).applyQuaternion(s.wq).add(s.wp); const f = Math.max(0, Math.min(1, (waterAt(pt) - pt.length()) / (z ? .7 : t.rad * .9) + .5)) * (z ? .5 : 1); if (!f) continue; wet += t.m * f; b.copy(up).multiplyScalar(Math.min(t.f, 12) * f * t.m * GRAV); F.add(b); rb.subVectors(pt, o.p); a.add(c.crossVectors(rb, b)); } }
       if (t.lift) { b.copy(up).multiplyScalar(o.on > 0 ? t.lift * thin : Math.min(t.lift * .3, .9 * GRAV * o.m * t.lift / o.lift) * (o.held ? 0 : 1)); F.add(b); a.add(c.crossVectors(ra, b)); }
       if (t.thrust && o.on > 0) { b.set(0, 0, 1).applyQuaternion(s.wq).multiplyScalar(t.thrust * thin); F.add(b); a.add(c.crossVectors(ra, b)); }
     }
@@ -131,7 +127,7 @@ export function step(dt, vents = []) {
     if (!o.sleep) for (const s of o.parts) { const t = TYPES[s.t], low = s.wp.length() - R - t.rad; nearBoxes.clear();
       for (const l of t.pts) { pt.copy(l).applyQuaternion(s.wq).add(s.wp); for (const B of boxesAt(pt)) nearBoxes.add(B); if (low > 27) continue; const d = R + heightAt(pt) - pt.length(); if (d > 0) { normalAt(pt, n); contact(o, null, pt, n, d * Math.max(.2, n.dot(b.copy(pt).normalize())), .75); } }
       for (const B of nearBoxes) boxBox(o, s.box, t.pts, null, B, corners(B), .6); }
-    for (let j = i + 1; j < bodies.length; j++) { const u = bodies[j]; if ((o.sleep && u.sleep) || o.p.distanceTo(u.p) > o.rad + u.rad) continue; const k0 = cons.length;
+    for (let j = i + 1; j < bodies.length; j++) { const u = bodies[j]; if ((o.sleep && u.sleep) || o.noHit === u || u.noHit === o || o.p.distanceTo(u.p) > o.rad + u.rad) continue; const k0 = cons.length;
       for (const s of o.parts) for (const w of u.parts) if (s.wp.distanceTo(w.wp) < s.box.rad + w.box.rad) boxBox(o, s.box, TYPES[s.t].pts, u, w.box, TYPES[w.t].pts, .6);
       if (cons.length > k0) { if (o.sleep && (u.v.lengthSq() > .3 || u.held)) wake(o); if (u.sleep && (o.v.lengthSq() > .3 || o.held)) wake(u); } }
   }

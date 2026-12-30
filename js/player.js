@@ -20,7 +20,7 @@ export function teleport(p) { pl.p.copy(p); pl.v.set(0, 0, 0); pl.st = 'air'; pl
 export function update(dt, inp) {
   const u = pl.up.copy(pl.p).normalize(); pl.coy -= dt; pl.buf -= dt; pl.noClimb -= dt; pl.air += dt; pl.dashCd -= dt; pl.superT -= dt; if (inp.jump) pl.buf = .13;
   flat(pl.face, u); if (pl.face.lengthSq() < 1e-4) pl.face.copy(inp.fwd); flat(pl.face, u).normalize();
-  wish.set(0, 0, 0).addScaledVector(inp.fwd, inp.y).addScaledVector(inp.right, inp.x); flat(wish, u); const mag = Math.min(1, Math.hypot(inp.x, inp.y)); if (mag > .05) wish.setLength(mag); else wish.set(0, 0, 0); pl.moving = mag > .05 ? mag : 0;
+  wish.set(0, 0, 0).addScaledVector(inp.fwd, inp.y).addScaledVector(inp.right, inp.x); flat(wish, u); if (inp.auto) wish.copy(inp.auto); const mag = inp.auto ? 1 : Math.min(1, Math.hypot(inp.x, inp.y)); if (mag > .05) wish.setLength(mag); else wish.set(0, 0, 0); pl.moving = mag > .05 ? mag : 0;
   if (pl.st === 'seat') return seated(dt, inp);
   if (pl.st === 'climb') climb(dt, inp); else if (pl.st === 'bike') ride(dt, inp); else walk(dt, inp);
   pl.up.copy(pl.p).normalize(); const g = R + heightAt(pl.p); if (pl.p.length() < g - .1) { pl.p.setLength(g + RAD); if (pl.v.dot(pl.up) < 0) flat(pl.v, pl.up); }
@@ -112,7 +112,7 @@ function ride(dt, inp) {
 const tall = (B, u) => Math.abs(b.set(1, 0, 0).applyQuaternion(B.q).dot(u)) * B.h.x + Math.abs(b.set(0, 1, 0).applyQuaternion(B.q).dot(u)) * B.h.y + Math.abs(b.set(0, 0, 1).applyQuaternion(B.q).dot(u)) * B.h.z;
 function climb(dt, inp) {
   if (inp.jump) pl.vault = null;
-  const u = pl.up, n = pl.n, wu = flat(a.copy(u), n).normalize().clone(), side = new V().crossVectors(wu, n).normalize(); // 벽을 마주 본 사람의 오른쪽
+  const u = pl.up, n = pl.n; if (inp.auto) inp = { ...inp, x: 0, y: 1 }; const wu = flat(a.copy(u), n).normalize().clone(), side = new V().crossVectors(wu, n).normalize(); // 벽을 마주 본 사람의 오른쪽
   const sx = inp.right.dot(side) < -.3 ? -1 : 1, my = inp.y, mx = inp.x * sx; pl.climbDir = Math.hypot(mx, my) > .1 ? 1 : 0;
   if (pl.on) { pointVel(pl.on, pl.p, T); pl.p.addScaledVector(T, dt); wake(pl.on); }
   if (pl.buf > 0) { pl.buf = 0; pl.on = null; pl.air = 0;
@@ -156,13 +156,13 @@ export function grab(t, whole = true) {
 }
 export function yawQ() { const x = new V().crossVectors(pl.up, pl.face).normalize(); return new Q().setFromRotationMatrix(m4.makeBasis(x, pl.up, pl.face)); }
 export function spin(axis = 0) { if (!pl.held) return; q.setFromAxisAngle(b.set(axis ? 1 : 0, axis ? 0 : 1, 0), Math.PI / 4 * (axis ? 2 : 1)); pl.hq.premultiply(q); say('spin'); }
-export function drop() { const o = pl.held; if (!o) return; pl.held = null; o.held = false; o.v.clampLength(0, 5); wake(o); say('drop'); return o; }
+export function drop() { const o = pl.held; if (!o) return; pl.held = null; o.held = false; o.noHit = null; o.v.clampLength(0, 5); wake(o); say('drop'); return o; }
 export const tossSpeed = (o, k) => Math.min(19, 60 / o.m + 9) * (.62 + k * .95);
 export function toss(k = .4) { const o = drop(); pl.charge = 0; if (!o) return; const p = tossSpeed(o, k); o.v.copy(pl.aim).multiplyScalar(p).addScaledVector(pl.up, 3.5 + k * 3).add(flat(a.copy(pl.v), pl.up)); o.w.crossVectors(pl.up, pl.aim).multiplyScalar(3); o.thrown = 1; pl.throwT = .35; say('toss', o); }
 export function stick() { const o = pl.held; if (!o) return false; const s = snap(o); if (!s) return false; pl.held = null; o.held = false; const p = s.p.clone(), r = glue(o, s); r.held = false; say('glue', p); return r; }
 function hold(dt, inp) {
   const o = pl.held; if (!o) return; if (!bodies.includes(o)) { pl.held = null; return; }
-  dir.copy(pl.face); const pitch = Math.max(-.2, Math.min(1, inp.pitch ?? .2)), d = 1.5 + o.rad * .95; eye.copy(pl.p).addScaledVector(pl.up, .55 + pitch * d * 1.1 + Math.max(0, o.rad - .9) * .35).addScaledVector(dir, d * (1 - pitch * .35));
+  dir.copy(pl.face); const pitch = Math.max(-.2, Math.min(1, inp.pitch ?? .2)), d = 1.5 + o.rad * .95; eye.copy(pl.p).addScaledVector(pl.up, .55 + pitch * d * 1.1 + Math.max(0, o.rad - .9) * .35).addScaledVector(dir, d * (1 - pitch * .35)); if (pl.aside) eye.addScaledVector(b.crossVectors(dir, pl.up), 1.1 + o.rad * .5).addScaledVector(pl.up, .5); // 붙일 자리가 보이게 옆으로 비켜 든다
   a.subVectors(eye, o.p); if (a.length() > 6.5) { drop(); return; } a.multiplyScalar(11).clampLength(0, 16).add(flat(b.copy(pl.v), pl.up)); o.v.lerp(a, 1 - Math.exp(-dt * 16));
   q.copy(yawQ()).multiply(pl.hq).multiply(new Q().copy(o.q).invert()); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const ang = 2 * Math.acos(Math.min(1, q.w)), s = Math.sqrt(1 - Math.min(1, q.w * q.w)); a.set(q.x, q.y, q.z); if (s > 1e-3) a.divideScalar(s).multiplyScalar(Math.min(9, ang * 11)); else a.set(0, 0, 0); o.w.lerp(a, 1 - Math.exp(-dt * 18));
 }

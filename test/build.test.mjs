@@ -1,0 +1,17 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Vector3 as V } from 'three';
+import * as W from '../js/world.js'; import * as P from '../js/physics.js'; import * as L from '../js/player.js'; import * as C from '../js/build.js'; import * as A from '../js/path.js';
+const { pl } = L, S = W.PLACE.spawn, fwd = new V(), rt = new V();
+function go(s, f) { for (let i = 0; i < s * 60; i++) { const u = pl.p.clone().normalize(); fwd.copy(pl.face).addScaledVector(u, -pl.face.dot(u)).normalize(); L.update(1 / 60, { x: 0, y: 0, jump: false, held: false, fwd, right: new V().crossVectors(fwd, u), ...f?.(i) }); pl.ev.length = 0; P.step(1 / 60, W.VENTS); } }
+const put = d => { P.bodies.length = 0; pl.held = null; pl.seat = null; pl.st = 'air'; L.teleport(W.ground(d, .6)); go(.4); }, mk = (t, k, h = .3) => P.makeBody([{ t, p: pl.p.clone().addScaledVector(pl.face, k).addScaledVector(pl.up, h), q: L.yawQ() }]);
+test('멀찍이서도 붙을 자리가 잡히고, 자리 바꾸기와 돌리기가 된다', () => {
+  put(S); const base = mk('crate', 5), o = mk('plank', 1.8); go(.6); L.grab({ o, s: o.parts[0] }); go(.5); let x = C.update(); assert(x, '자리 없음'); const seen = new Set(); for (let i = 0; i < 6; i++) { assert(C.cycle()); x = C.update(); assert(x.free); seen.add(C.cur.ax + ' ' + C.cur.sg); } assert(seen.size === 6, [...seen].join()); const q = C.cur.site.q.clone(); assert(C.turn(false, fwd)); assert(q.angleTo(C.cur.site.q) > 1.5); const r = C.attach(); assert(r); assert.equal(P.bodies.length, 1); assert.equal(r.body.parts.length, 2); assert(C.canUndo());
+});
+test('이미 찬 자리는 고르지 않는다', () => { put(S); const base = mk('crate', 4); for (let k = 0; k < 6; k++) { const o = mk('crate', 1.8, 1); L.grab({ o, s: o.parts[0] }); const p = base.parts[0]; C.pick(P.bodies[0], p, p.wp, pl.up); C.cycle(); assert(C.update()); assert(C.attach()); } const b = P.bodies[0]; assert.equal(P.bodies.length, 1); for (const x of b.parts) for (const y of b.parts) if (x !== y) assert(x.wp.distanceTo(y.wp) > 1.1); });
+test('완성품: 똑바로 서고, 타면 달린다', () => {
+  for (const k in C.KITS) { let d = S; if (k === 'raft') { const r = W.rng(5); do d = W.D(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1); while (W.heightAt(d) > -5 || W.heightAt(W.near(d, 8, 0)) > -3 || W.heightAt(W.near(d, 0, 8)) > -3); } put(d); const b = C.kit(k, d.clone().multiplyScalar(W.R + Math.max(W.heightAt(d), 0) + .8), L.yawQ()); go(2); const up = () => new V(0, 1, 0).applyQuaternion(b.seat.wq).dot(b.p.clone().normalize()); assert(up() > .85, k + ' 기움 ' + up()); L.take(b.seat); const p = b.p.clone(); b.on = 14; let far = 0, low = 1; go(5, () => { far = Math.max(far, b.p.distanceTo(p)); low = Math.min(low, up()); return {}; }); assert(far > 7, k + ' 거리 ' + far); assert(low > .3, k + ' 뒤집힘 ' + low); if (k === 'plane') assert(b.p.length() - W.R > 7, 'fly ' + (b.p.length() - W.R)); }
+});
+test('길 찾기: 이어지고, 자동으로 걸어 도착한다', () => {
+  for (const k of ['forest', 'canyon', 'beach']) { const l = A.find(S, W.PLACE[k]); for (let i = 1; i < l.length; i++) assert(l[i].distanceTo(l[i - 1]) * W.R < 3); put(S); A.go(pl.p, W.PLACE[k]); let done = 0, t = 0; go(110, () => { if (done) return {}; t += 1 / 60; const r = A.follow(1 / 60, pl.p, false, rt); if (r === 'done') { done = t; return {}; } return { auto: rt, jump: r === 'jump' }; }); assert(done, k + ' 못 감 ' + pl.st + ' ' + pl.p.clone().normalize().distanceTo(W.PLACE[k]) * W.R); }
+  const pts = [0, 6, 12, 18].map(x => W.near(S, 6, x)); A.draw(S, pts); assert(A.route.l[A.route.l.length - 1].distanceTo(pts[3]) < .01); A.stopRoute();
+});

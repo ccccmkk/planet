@@ -16,4 +16,4 @@
 - `physics.js` 물건: 강체, 부력, 풍선, 로켓, 붙이기, 떼기
 - `player.js` 주인공 움직임
 - `look.js` 화면: 재질, 풀, 나무, 물, 하늘, 도트 후처리
-- `hero.js` 주인공 모습과 동작 / `sound.js` 소리, 진동, 음악 / `critters.js` 몽실이 / `net.js` 같이 하기 / `main.js` 입력, 버튼, 저장, 카메라
+- `hero.js` 주인공 모습과 동작 / `sound.js` 소리, 진동, 음악 / `build.js` 조립 보조 / `path.js` 길 찾기 / `map.js` 지도 / `critters.js` 몽실이 / `net.js` 같이 하기 / `main.js` 입력, 버튼, 저장, 카메라
