@@ -94,6 +94,16 @@ export function touchTerrain(p, r, out) {
   }
 }
 
+// ── 시간과 물결 ── 모두가 같은 시계를 써서 파도, 낮밤, 비가 서로 같다
+export const clock = { t: 0 };
+export const WAVES = [[.31, .12, .22, .9, .17], [-.18, .27, .29, 1.25, .13], [.44, -.38, .16, 1.7, .08], [-.5, -.21, .61, 2.3, .045]]; // 방향 x y z, 빠르기, 높이
+export function waterAt(p) { // 그 자리 수면의 높이(중심에서부터). 얕은 곳은 잔잔하다
+  const l = p.length(), s = smooth(.3, 3.2, -heightAt(p)); if (!s) return R; let h = 0; for (const [x, y, z, w, a] of WAVES) h += a * Math.sin((p.x * x + p.y * y + p.z * z) * R / l * 1.35 + w * clock.t); return R + h * s;
+}
+export const sunAt = (t, o) => { const a = t * (Math.PI * 2 / 600) + .55; return o.set(Math.cos(a) * .85, .3 + .7 * Math.sin(a), Math.cos(a) * .35 + .3).normalize(); };
+export const rainAt = t => smooth(.62, .8, Math.sin(t * Math.PI * 2 / 420 + 3.4)); // 7분에 한 번쯤 비가 온다
+export function surface(p) { const h = heightAt(p), l = p.length(), d = f => Math.acos(clamp((p.x * f.x + p.y * f.y + p.z * f.z) / l, -1, 1)) * R; return h < .7 ? 'sand' : d(PLACE.snow) < 25 ? 'snow' : d(PLACE.volcano) < 24 ? 'rock' : d(PLACE.canyon) < 24 ? 'sand' : 'grass'; }
+
 // ── 고정된 상자 (탑, 유적, 나무 기둥, 뜬 섬) ──
 export const boxes = []; const grid = new Map(), G = 6;
 const key = (x, y, z) => ((x + 64) << 14) | ((y + 64) << 7) | (z + 64);
@@ -159,7 +169,8 @@ export const TREES = [], STARS = [], VENTS = [], PROPS = [], TUFTS = [], ISLES =
   // 들 수 있는 물건
   const put = (t, d, up = .7) => PROPS.push({ t, p: ground(d, up), q: frame(d, r() * 6.28) });
   put('crate', near(PLACE.spawn, 3, -3)); put('crate', near(PLACE.spawn, 4.6, -3.4)); put('crate', near(PLACE.spawn, 3.8, -3.2), 2); put('log', near(PLACE.spawn, -2, 5)); put('log', near(PLACE.spawn, -.4, 6.5)); put('plank', near(PLACE.spawn, 5, 3), .3); put('balloon', near(PLACE.spawn, 6.5, 1), .8); put('rocket', near(PLACE.spawn, 2, 6), .5); put('seat', near(PLACE.spawn, 7, 4), .6);
-  for (let t = 0; t < 900 && PROPS.length < 44; t++) { const d = rd(), h = heightAt(d); normalAt(d, n); if (h < .6 || n.dot(d) < .93 || !free(d)) continue; put(['rock', 'rock', 'rock', 'log', 'crate', 'plank', 'rock'][r() * 7 | 0], d); }
+  for (let k = 0; k < 5; k++) { const c = [near(PLACE.spawn, 9, -9), near(PLACE.forest, 14, 12), D(-.3, .8, .55), D(.75, .5, .3), near(PLACE.snow, 26, -12)][k]; for (let i = 0; i < 4; i++) { const d = near(c, (r() - .5) * 6, (r() - .5) * 6); if (heightAt(d) > .4) put('mong', d, .5); } }
+  for (let t = 0; t < 900 && PROPS.length < 64; t++) { const d = rd(), h = heightAt(d); normalAt(d, n); if (h < .6 || n.dot(d) < .93 || !free(d)) continue; put(['rock', 'rock', 'rock', 'log', 'crate', 'plank', 'rock'][r() * 7 | 0], d); }
 }
 export function colorOf(c, rock) { // 땅 색과 바위 색을 따로 준다. 경계는 look.js가 점마다 고른다
   const d = c.clone().normalize(), h = c.length() - R, nz = noise(d.x * 7, d.y * 7, d.z * 7), v = ang(d, PLACE.volcano), s = ang(d, PLACE.snow);

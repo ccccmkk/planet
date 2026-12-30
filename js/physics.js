@@ -1,21 +1,21 @@
 // 물건 물리. 물건 하나는 상자 여러 개(parts)를 붙인 덩어리(body)다.
 import { Vector3 as V, Quaternion as Q, Matrix3, Matrix4 } from 'three';
-import { R, heightAt, normalAt, boxesAt } from './world.js';
+import { R, heightAt, normalAt, boxesAt, waterAt } from './world.js';
 export const GRAV = 20;
 export const TYPES = { // 반쪽 크기, 무게, 물에 뜨는 힘(무게의 배수)
   crate: { h: [.6, .6, .6], m: 4, f: 2.2, name: '상자' }, log: { h: [.38, .38, 1.7], m: 6, f: 2.4, name: '통나무' }, plank: { h: [.95, .13, 1.5], m: 3, f: 3.4, name: '판자' },
-  rock: { h: [.62, .52, .62], m: 11, f: .35, name: '바위' }, balloon: { h: [.55, .65, .55], m: .5, f: 20, lift: 150, name: '풍선' }, rocket: { h: [.32, .32, .75], m: 2, f: 1.2, thrust: 130, name: '로켓' }, seat: { h: [.45, .5, .45], m: 1.5, f: 1.6, name: '조종석' },
+  rock: { h: [.62, .52, .62], m: 11, f: .35, name: '바위' }, balloon: { h: [.55, .65, .55], m: .5, f: 20, lift: 150, name: '풍선' }, rocket: { h: [.32, .32, .75], m: 2, f: 1.2, thrust: 130, name: '로켓' }, mong: { h: [.4, .36, .4], m: 1.6, f: 3, name: '몽실이' }, seat: { h: [.45, .5, .45], m: 1.5, f: 1.6, name: '조종석' },
 };
 for (const k in TYPES) { // 접점: 겉면을 따라 0.8 간격
   const t = TYPES[k], [x, y, z] = t.h, L = h => { const n = Math.max(1, Math.round(h * 2 / .95)); return Array.from({ length: n + 1 }, (_, i) => -h + 2 * h * i / n); }; t.hv = new V(x, y, z); t.rad = t.hv.length(); t.pts = [];
   for (const a of L(x)) for (const b of L(y)) for (const c of L(z)) { const e = (Math.abs(Math.abs(a) - x) < .01) + (Math.abs(Math.abs(b) - y) < .01) + (Math.abs(Math.abs(c) - z) < .01); if (e >= 2) t.pts.push(new V(a, b, c)); }
 }
 export const bodies = []; let uid = 1;
-export const events = { hit: null };
+export const events = { hit: null, gone: null }; let pre = 'b'; export const setPrefix = p => { pre = p; };
 const a = new V(), b = new V(), c = new V(), up = new V(), q1 = new Q(), m3 = new Matrix3(), r3 = new Matrix3(), m4 = new Matrix4();
 
-export function makeBody(list) { // list: [{t, p(세계), q(세계)}]
-  const o = { id: uid++, parts: list.map(l => ({ t: l.t, wp: l.p.clone(), wq: l.q.clone() })), p: new V(), q: new Q(), v: new V(), w: new V(), still: 0, sleep: false, held: false, on: 0, wet: 0, age: performance.now() };
+export function makeBody(list, gid) { // list: [{t, p(세계), q(세계)}]
+  const o = { id: uid++, gid: gid || pre + uid, own: 0, parts: list.map(l => ({ t: l.t, wp: l.p.clone(), wq: l.q.clone() })), p: new V(), q: new Q(), v: new V(), w: new V(), still: 0, sleep: false, held: false, on: 0, wet: 0, age: performance.now() };
   rebuild(o); bodies.push(o); return o;
 }
 function rebuild(o) { // 세계 좌표의 부품들로 무게중심과 관성을 다시 계산
@@ -35,7 +35,7 @@ export function place(o) {
 }
 export const wake = o => { o.sleep = false; o.still = 0; };
 export function wakeNear(p, r) { for (const o of bodies) if (o.sleep && o.p.distanceTo(p) < o.rad + r) wake(o); }
-export function removeBody(o) { const i = bodies.indexOf(o); if (i >= 0) bodies.splice(i, 1); wakeNear(o.p, o.rad + 1); }
+export function removeBody(o) { const i = bodies.indexOf(o); if (i >= 0) { bodies.splice(i, 1); events.gone?.(o); } wakeNear(o.p, o.rad + 1); }
 export function impulse(o, j, at) { o.v.addScaledVector(j, 1 / o.m); o.w.add(a.subVectors(at, o.p).cross(j).applyMatrix3(o.wi)); wake(o); }
 export function pointVel(o, at, out) { return out.subVectors(at, o.p).cross(o.w).negate().add(o.v); }
 
@@ -64,12 +64,12 @@ export function snap(o) { // 가장 가까운 짝과, 붙었을 때의 자리
 export function glue(o, sn) { // o를 sn 자리로 옮겨 하나로 합친다
   const { t, s } = sn, rel = sn.q.clone().multiply(s.wq.clone().invert()), from = s.wp.clone();
   for (const x of o.parts) { x.wp.sub(from).applyQuaternion(rel).add(sn.p); x.wq.premultiply(rel); }
-  const M = o.m + t.m; t.v.multiplyScalar(t.m / M); t.w.multiplyScalar(.5); t.on = Math.max(t.on, o.on); s.link = sn.u; bodies.splice(bodies.indexOf(o), 1); t.parts.push(...o.parts); rebuild(t); return t;
+  const M = o.m + t.m; t.v.multiplyScalar(t.m / M); t.w.multiplyScalar(.5); t.on = Math.max(t.on, o.on); s.link = sn.u; bodies.splice(bodies.indexOf(o), 1); events.gone?.(o); t.own = 1; t.parts.push(...o.parts); rebuild(t); return t;
 }
 export function splitOff(o, s) { // 부품 하나를 떼고, 이어지지 않는 나머지는 덩어리로 나눈다
   if (o.parts.length < 2) return o; const rest = o.parts.filter(x => x !== s), groups = [], v = o.v.clone(), seen = new Set(), hit = [];
   for (const x of rest) { if (seen.has(x)) continue; const g = [], st = [x]; seen.add(x); while (st.length) { const y = st.pop(); g.push(y); for (const z of rest) if (!seen.has(z) && touching(y, z)) { seen.add(z); st.push(z); } } groups.push(g); }
-  removeBody(o); for (const g of groups) { const n = makeBody(g.map(x => ({ t: x.t, p: x.wp, q: x.wq }))); n.v.copy(v); hit.push(n); }
+  removeBody(o); for (const g of groups) { const n = makeBody(g.map(x => ({ t: x.t, p: x.wp, q: x.wq }))); n.v.copy(v); n.own = 1; hit.push(n); }
   return makeBody([{ t: s.t, p: s.wp, q: s.wq }]);
 }
 const touching = (x, y) => { // 붙인 부품은 서로 90도로 맞물려 있어 축 비교로 충분하다
@@ -104,6 +104,9 @@ function boxBox(o, X, xp, u, Y, yp, mu) {
 }
 const corners = B => B.pts || (B.pts = C8.map(([x, y, z]) => new V(x * B.h.x, y * B.h.y, z * B.h.z)));
 const nearBoxes = new Set();
+export function blast(p, r, pow, skip) { // 충격파: 둘레의 물건을 밀어 올린다
+  for (const o of bodies) { if (o === skip || o.held) continue; c.subVectors(o.p, p); const d = c.length() - o.rad * .5; if (d > r) continue; const k = 1 - Math.max(0, d) / r; up.copy(o.p).normalize(); c.normalize().multiplyScalar(.6).addScaledVector(up, .9).multiplyScalar(pow * k * Math.min(1, 9 / o.m)); o.v.add(c); o.w.crossVectors(up, c).multiplyScalar(.5); wake(o); o.own = 1; }
+}
 export function step(dt, vents = []) {
   cons.length = 0;
   for (const o of bodies) {
@@ -111,7 +114,7 @@ export function step(dt, vents = []) {
     up.copy(o.p).normalize(); const alt = o.p.length() - R, thin = Math.max(0, 1 - Math.max(0, alt - 34) / 14); F.set(0, 0, 0); a.set(0, 0, 0); let wet = 0;
     if (!o.held) F.addScaledVector(up, -GRAV * o.m);
     for (const s of o.parts) {
-      const t = TYPES[s.t], d = R - s.wp.length(), f = Math.max(0, Math.min(1, d / (t.rad * .9) + .5)); ra.subVectors(s.wp, o.p);
+      const t = TYPES[s.t], d = alt < 4 ? waterAt(s.wp) - s.wp.length() : -9, f = Math.max(0, Math.min(1, d / (t.rad * .9) + .5)); ra.subVectors(s.wp, o.p);
       if (f > 0) { wet += t.m; b.copy(up).multiplyScalar(Math.min(t.f, 12) * f * t.m * GRAV); F.add(b); a.add(c.crossVectors(ra, b)); }
       if (t.lift) { b.copy(up).multiplyScalar(o.on > 0 ? t.lift * thin : Math.min(t.lift * .3, .9 * GRAV * o.m * t.lift / o.lift) * (o.held ? 0 : 1)); F.add(b); a.add(c.crossVectors(ra, b)); }
       if (t.thrust && o.on > 0) { b.set(0, 0, 1).applyQuaternion(s.wq).multiplyScalar(t.thrust * thin); F.add(b); a.add(c.crossVectors(ra, b)); }

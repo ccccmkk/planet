@@ -1,12 +1,13 @@
-// 주인공 움직임: 걷기, 벽 타기, 활강, 헤엄, 들기, 조종
+// 주인공 움직임: 걷기, 대시, 내려찍기, 벽 타기, 활강, 헤엄, 바이크, 들기, 조종
 import { Vector3 as V, Quaternion as Q, Matrix4 } from 'three';
-import { R, heightAt, touchTerrain, touchBox, boxesAt, frame, ground, PLACE, removeBox, addBox, VENTS } from './world.js';
+import { R, heightAt, touchTerrain, touchBox, boxesAt, ground, PLACE, removeBox, VENTS, waterAt, surface } from './world.js';
 import { bodies, TYPES, impulse, pointVel, makeBody, snap, glue, splitOff, removeBody, wakeNear, wake } from './physics.js';
 export const RAD = .5, STEEP = .62;
 const a = new V(), b = new V(), c = new V(), T = new V(), wish = new V(), q = new Q(), m4 = new Matrix4();
 export const pl = {
   p: ground(PLACE.spawn, RAD), v: new V(), up: PLACE.spawn.clone(), face: new V(0, 0, 1), st: 'air', // ground air climb glide swim seat
   n: new V(), coy: 0, buf: 0, wallT: 0, noClimb: 0, cut: false, on: null, held: null, hq: new Q(), seat: null, moving: 0, land: 0, climbDir: 0, air: 0, aim: new V(0, 0, 1), ev: [],
+  dashT: 0, dashCd: 0, dashV: 0, airDash: false, pound: 0, poundFrom: 0, superT: 0, surf: 'grass', charge: 0, drift: 0, dl: 0, boost: 0, slip: 0, vf: 0, steer: 0, bg: 0, throwT: 0, hop: 0,
 };
 const say = (e, x) => pl.ev.push([e, x]);
 function contacts(p, r) {
@@ -17,54 +18,96 @@ const flat = (v, n) => v.addScaledVector(n, -v.dot(n));
 export function teleport(p) { pl.p.copy(p); pl.v.set(0, 0, 0); pl.st = 'air'; pl.on = null; }
 
 export function update(dt, inp) {
-  const u = pl.up.copy(pl.p).normalize(); pl.coy -= dt; pl.buf -= dt; pl.noClimb -= dt; pl.air += dt; if (inp.jump) pl.buf = .13;
+  const u = pl.up.copy(pl.p).normalize(); pl.coy -= dt; pl.buf -= dt; pl.noClimb -= dt; pl.air += dt; pl.dashCd -= dt; pl.superT -= dt; if (inp.jump) pl.buf = .13;
   flat(pl.face, u); if (pl.face.lengthSq() < 1e-4) pl.face.copy(inp.fwd); flat(pl.face, u).normalize();
   wish.set(0, 0, 0).addScaledVector(inp.fwd, inp.y).addScaledVector(inp.right, inp.x); flat(wish, u); const mag = Math.min(1, Math.hypot(inp.x, inp.y)); if (mag > .05) wish.setLength(mag); else wish.set(0, 0, 0); pl.moving = mag > .05 ? mag : 0;
   if (pl.st === 'seat') return seated(dt, inp);
-  if (pl.st === 'climb') climb(dt, inp); else walk(dt, inp);
+  if (pl.st === 'climb') climb(dt, inp); else if (pl.st === 'bike') ride(dt, inp); else walk(dt, inp);
   pl.up.copy(pl.p).normalize(); const g = R + heightAt(pl.p); if (pl.p.length() < g - .1) { pl.p.setLength(g + RAD); if (pl.v.dot(pl.up) < 0) flat(pl.v, pl.up); }
   hold(dt, inp);
 }
 function turn(d, k) { if (d.lengthSq() < 1e-4) return; a.copy(d).normalize(); if (pl.face.dot(a) < -.98) pl.face.addScaledVector(b.crossVectors(pl.up, a), .3); pl.face.lerp(a, k).normalize(); }
-function walk(dt, inp) {
-  const u = pl.up, G = pl.st === 'ground', gl = pl.st === 'glide'; let vy = pl.v.dot(u); const h = c.copy(pl.v).addScaledVector(u, -vy), base = T.set(0, 0, 0); if (G && pl.on) pointVel(pl.on, pl.p, base);
-  const depth = R - (pl.p.length() - .1), swim = depth > 0 && heightAt(pl.p) < -.55; if (swim && pl.st !== 'swim') { if (vy < -3) say('splash', -vy); pl.st = 'swim'; }
-  if (pl.st === 'swim' && !swim && depth < -.25) pl.st = 'air';
-  // 옆으로: 땅에서는 바로, 공중에서는 조금 둔하게 (먼저 움직이고 연출은 나중에)
-  const top = pl.st === 'swim' ? 4.2 : gl ? 11 : pl.held ? 6 : 7.6, acc = G ? 62 : gl ? 13 : pl.st === 'swim' ? 16 : 26; const bh = flat(b.copy(base), u); h.sub(bh);
-  if (gl) { a.copy(pl.face).multiplyScalar(pl.moving ? top : 7.5); if (pl.moving) { turn(wish, 1 - Math.exp(-dt * 3.2)); a.copy(pl.face).multiplyScalar(top); } } else a.copy(wish).multiplyScalar(top);
-  const need = a.sub(h), nl = need.length(), s = acc * dt * (pl.moving || G || gl ? 1 : .35); h.addScaledVector(need, nl > s ? s / nl : 1).add(bh);
-  if (!gl && pl.moving && !(pl.held && inp.aiming)) turn(wish, 1 - Math.exp(-dt * 16));
-  // 위아래
-  if (pl.st === 'swim') { vy += (Math.max(-3, Math.min(3, (depth - .12) * 9)) - vy) * Math.min(1, dt * 7); if (pl.buf > 0) { vy = 7.5; pl.buf = 0; pl.st = 'air'; say('splash', 3); } }
-  else {
-    const g = gl ? 9 : Math.abs(vy) < 1.6 && inp.held ? 11 : 24; vy -= g * dt; if (gl) vy = Math.max(vy, -2.3); else vy = Math.max(vy, -34);
-    if (pl.cut && vy > 0 && !inp.held) { vy *= .5; pl.cut = false; }
-    for (const w of VENTS) { const al = pl.p.length() - R; if (al < w.h + 5 && pl.p.dot(w.dir) > 0 && a.copy(w.dir).multiplyScalar(pl.p.dot(w.dir)).distanceTo(pl.p) < w.r + (gl ? .8 : 0)) { vy += (gl ? 42 : 26) * dt * Math.max(0, 1 - Math.max(0, al - w.h) / 5); vy = Math.min(vy, gl ? 12 : 8); pl.lift = 1; } }
-    if (pl.buf > 0) {
-      if (pl.coy > 0) { vy = 9.4 + Math.max(0, base.dot(u)) * .6; pl.buf = 0; pl.coy = 0; pl.cut = true; pl.st = 'air'; pl.air = 0; pl.on = null; say('jump'); }
-      else if (gl) { pl.st = 'air'; pl.buf = 0; say('fold'); } else if (inp.jump && pl.air > .16) { pl.st = 'glide'; pl.buf = 0; pl.cut = false; vy = Math.max(vy, -2); say('glide'); }
-    }
-  }
-  pl.v.copy(h).addScaledVector(u, vy); if (G && pl.st === 'ground') pl.v.addScaledVector(pl.n, -1.2);
-  const sp = pl.v.length() * dt, k = Math.max(1, Math.ceil(sp / .3)); let gr = null, wall = null; const fall = -vy;
+// 움직이고 부딪히기: 걷기와 바이크가 같이 쓴다
+function slide(dt, steep = STEEP) {
+  const u = pl.up, k = Math.max(1, Math.ceil(pl.v.length() * dt / .3)), r = { gr: null, wall: null, hit: 0 };
+  const note = o => { const e = o.n.dot(u); if (e > steep) { if (!r.gr || e > r.gr.n.dot(u)) r.gr = o; } else if (e > -.35 && (!r.wall || wish.dot(o.n) < wish.dot(r.wall.n))) r.wall = o; };
   for (let i = 0; i < k; i++) {
     pl.p.addScaledVector(pl.v, dt / k);
     for (let it = 0; it < 3; it++) { const cs = contacts(pl.p, RAD).sort((x, y) => x.d - y.d); if (!cs.length) break;
-      for (const o of cs) { const now = a.subVectors(pl.p, o.p).dot(o.n), pen = RAD - now; if (o.d >= 0 && pen < .001) { note(o); continue; } pl.p.addScaledVector(o.n, o.d < 0 ? -o.d + RAD : pen); note(o); const bv = o.body ? pointVel(o.body, o.p, b) : b.set(0, 0, 0), vn = pl.v.dot(o.n) - bv.dot(o.n); if (vn < 0) { pl.v.addScaledVector(o.n, -vn); if (o.body && !o.body.held && it === 0) { const up = o.n.dot(u); impulse(o.body, b.copy(o.n).multiplyScalar(Math.max(vn, -8) * (up > .5 ? .5 : .9)), o.p); } } } }
+      for (const o of cs) { const pen = RAD - a.subVectors(pl.p, o.p).dot(o.n); if (o.d >= 0 && pen < .001) { note(o); continue; } pl.p.addScaledVector(o.n, o.d < 0 ? -o.d + RAD : pen); note(o); const bv = o.body ? pointVel(o.body, o.p, b) : b.set(0, 0, 0), vn = pl.v.dot(o.n) - bv.dot(o.n);
+        if (vn < 0) { pl.v.addScaledVector(o.n, -vn); const e = o.n.dot(u); if (e < .5) r.hit = Math.max(r.hit, -vn); if (o.body && !o.body.held && it === 0) { impulse(o.body, b.copy(o.n).multiplyScalar(Math.max(vn, -22) * (e > .5 ? .5 : pl.st === 'bike' ? 1.6 : .9)), o.p); if (e < .5) o.body.own = 1; } } } }
     const hd = b.copy(pl.p).addScaledVector(u, .75).clone(); for (const o of contacts(hd, .36)) if (o.d < .36) { const push = o.d < 0 ? -o.d : .36 - o.d; if (o.n.dot(u) < .5) { pl.p.addScaledVector(o.n, push); const vn = pl.v.dot(o.n); if (vn < 0) pl.v.addScaledVector(o.n, -vn); } }
   }
-  function note(o) { const e = o.n.dot(u); if (e > STEEP) { if (!gr || e > gr.n.dot(u)) gr = o; } else if (e > -.35 && (!wall || wish.dot(o.n) < wish.dot(wall.n))) wall = o; }
+  return r;
+}
+export function dash() { // 짧게 내달린다. 공중에서는 땅에 닿기 전까지 한 번
+  if (pl.dashCd > 0 || pl.st === 'seat' || pl.st === 'bike') return false;
+  if (pl.st === 'climb') { pl.hop = .26; pl.dashCd = .5; say('hop'); return true; }
+  if (pl.st !== 'ground' && pl.st !== 'swim') { if (pl.airDash) return false; pl.airDash = true; }
+  if (wish.lengthSq() > .01) pl.face.copy(wish).normalize(); pl.dashT = .17; pl.dashCd = .42; pl.dashV = pl.st === 'swim' ? 11 : pl.st === 'glide' ? 21 : 18.5; pl.pound = 0; say('dash'); return true;
+}
+export function pound() { // 내려찍기: 잠깐 멈췄다가(예비 동작) 내리꽂는다
+  if (pl.pound || pl.held || !(pl.st === 'air' || pl.st === 'glide') || pl.p.length() - R - heightAt(pl.p) < 1.4) return false;
+  pl.st = 'air'; pl.pound = .16; pl.poundFrom = pl.p.length(); pl.dashT = 0; say('windup'); return true;
+}
+function walk(dt, inp) {
+  const u = pl.up, G = pl.st === 'ground', gl = pl.st === 'glide'; let vy = pl.v.dot(u); const h = c.copy(pl.v).addScaledVector(u, -vy), base = T.set(0, 0, 0); if (G && pl.on) pointVel(pl.on, pl.p, base); const lift = base.dot(u), bh = flat(base.clone(), u);
+  const depth = (pl.p.length() < R + 3 ? waterAt(pl.p) : R) - (pl.p.length() - .1), swim = depth > 0 && heightAt(pl.p) < -.55; if (swim && pl.st !== 'swim') { if (vy < -3) say('splash', -vy); pl.st = 'swim'; pl.pound = 0; pl.airDash = false; }
+  if (pl.st === 'swim' && !swim && depth < -.25) pl.st = 'air';
+  const sf = G ? pl.surf = pl.on ? 'wood' : surface(pl.p) : pl.surf;
+  // 땅에서는 바로 서고 바로 꺾는다. 눈은 미끄럽고, 대시로 붙은 속도는 천천히 준다
+  const top = pl.st === 'swim' ? 4.4 : gl ? 11 : pl.held ? 6.2 : sf === 'sand' && G ? 7 : 8; h.sub(bh); const acc = G ? (sf === 'snow' ? 15 : h.length() > top + .4 ? 24 : 70) : gl ? 13 : pl.st === 'swim' ? 16 : 28;
+  if (pl.dashT > 0) { pl.dashT -= dt; h.copy(pl.face).multiplyScalar(pl.dashV); if (!G) vy = gl ? -3 : 1.2; if (pl.dashT <= 0) h.multiplyScalar(gl ? .85 : G ? .72 : .62); h.add(bh); }
+  else {
+    if (gl) { if (pl.moving) turn(wish, 1 - Math.exp(-dt * 3.4)); a.copy(pl.face).multiplyScalar(pl.moving ? top : 7.5); } else a.copy(wish).multiplyScalar(pl.pound ? 1.5 : top);
+    const need = a.sub(h), nl = need.length(), s = acc * dt * (pl.moving || G || gl ? 1 : .35); h.addScaledVector(need, nl > s ? s / nl : 1).add(bh);
+    if (pl.charge) turn(inp.fwd, 1 - Math.exp(-dt * 14)); else if (!gl && pl.moving) turn(wish, 1 - Math.exp(-dt * (sf === 'snow' ? 9 : 18)));
+  }
+  // 위아래
+  if (pl.st === 'swim') { vy += (Math.max(-3.4, Math.min(3.4, (depth - .12) * 9)) - vy) * Math.min(1, dt * 7); if (pl.buf > 0) { vy = 8; pl.buf = 0; pl.st = 'air'; pl.air = 0; say('splash', 3); } }
+  else if (pl.pound) { if (pl.pound < 1) { pl.pound -= dt; vy = 2.2; h.multiplyScalar(.8); if (pl.pound <= 0) { pl.pound = 1; vy = -30; say('dive'); } } else vy = -34; }
+  else if (pl.dashT <= 0 || G) {
+    vy -= (gl ? 9 : Math.abs(vy) < 1.6 && inp.held ? 11 : vy < 0 ? 27 : 24) * dt; vy = Math.max(vy, gl ? -2.3 : -34); if (pl.cut && vy > 0 && !inp.held) { vy *= .5; pl.cut = false; }
+    for (const w of VENTS) { const al = pl.p.length() - R; if (al < w.h + 5 && pl.p.dot(w.dir) > 0 && a.copy(w.dir).multiplyScalar(pl.p.dot(w.dir)).distanceTo(pl.p) < w.r + (gl ? .8 : 0)) { vy = Math.min(vy + (gl ? 42 : 26) * dt * Math.max(0, 1 - Math.max(0, al - w.h) / 5), gl ? 12 : 8); pl.airDash = false; } }
+  }
+  if (pl.buf > 0 && pl.st !== 'swim' && !pl.pound) {
+    if (pl.coy > 0) { const sup = pl.superT > 0; vy = (sup ? 15.5 : 9.6) + Math.max(0, lift) * .6; pl.buf = 0; pl.coy = 0; pl.superT = 0; pl.cut = !sup; pl.st = 'air'; pl.air = 0; pl.on = null; pl.dashT = 0; say(sup ? 'super' : 'jump'); }
+    else if (gl) { pl.st = 'air'; pl.buf = 0; say('fold'); } else if (inp.jump && pl.air > .16) { pl.st = 'glide'; pl.buf = 0; pl.cut = false; vy = Math.max(vy, -2); say('glide'); }
+  }
+  pl.v.copy(h).addScaledVector(u, vy); if (G && pl.st === 'ground') pl.v.addScaledVector(pl.n, -1.2);
+  const r = slide(dt), { gr, wall } = r; if (pl.dashT > 0 && r.hit > 9) { pl.dashT = 0; say('bonk', r.hit); }
   if (pl.st === 'swim') { pl.on = null; pl.coy = -1; }
   else if (gr && pl.v.dot(u) - (gr.body ? pointVel(gr.body, pl.p, b).dot(u) : 0) < 3) {
-    if (!G) { if (pl.st === 'glide') say('fold'); pl.land = Math.min(1, fall / 16); say('land', fall); } pl.st = 'ground'; pl.n.copy(gr.n); pl.coy = .12; pl.on = gr.body; if (pl.on) wake(pl.on); pl.air = 0;
+    if (!G) { if (pl.st === 'glide') say('fold'); if (pl.pound === 1) { pl.superT = .32; say('slam', Math.min(26, pl.poundFrom - pl.p.length())); } else { pl.land = Math.min(1, -vy / 16); say('land', -vy); } }
+    pl.pound = 0; pl.airDash = false; pl.st = 'ground'; pl.n.copy(gr.n); pl.coy = .12; pl.on = gr.body; if (pl.on) wake(pl.on); pl.air = 0;
   } else if (G) { // 내리막에서 튀지 않게 붙잡기
-    const s = pl.v.dot(u) < 2 && contacts(b.copy(pl.p).addScaledVector(u, -.35).clone(), RAD).find(o => o.n.dot(u) > STEEP); if (s && s.d > 0 && !pl.on) { pl.p.addScaledVector(u, -Math.min(.35, Math.max(0, .33 - (RAD - s.d)))); pl.n.copy(s.n); pl.coy = .12; } else { pl.st = 'air'; pl.on = null; pl.air = Math.max(pl.air, 0); }
+    const s = pl.v.dot(u) < 2 && contacts(b.copy(pl.p).addScaledVector(u, -.35).clone(), RAD).find(o => o.n.dot(u) > STEEP); if (s && s.d > 0 && !pl.on) { pl.p.addScaledVector(u, -Math.min(.35, Math.max(0, .33 - (RAD - s.d)))); pl.n.copy(s.n); pl.coy = .12; } else { pl.st = 'air'; pl.on = null; }
   }
+  // 모서리 보정: 발끝이 아슬아슬하게 못 미친 턱은 올려 준다
+  if (wall?.box && pl.st === 'air' && vy < 5 && !pl.pound && wish.dot(wall.n) < -.3) { const over = c.copy(wall.box.c).sub(pl.p).dot(u) + tall(wall.box, u) + RAD; if (over > 0 && over < .5) { pl.p.addScaledVector(u, over + .02).addScaledVector(wall.n, -.12); if (vy < 0) flat(pl.v, u); say('mantle'); } }
   if (pl.st !== 'glide' && pl.st !== 'swim' || wall) { // 벽으로 계속 밀면 기어오른다
     const push = wall && pl.moving ? -wish.dot(flat(a.copy(wall.n), u).normalize()) : 0;
-    if (push > .5 && !pl.held && pl.noClimb <= 0 && !(wall.body && wall.body.m < 3)) { pl.wallT += dt; const top = !wall.box || c.copy(pl.p).addScaledVector(u, -.1).sub(wall.box.c).dot(u) < tall(wall.box, u); if (top && pl.wallT > (wall.body ? .3 : pl.st === 'ground' ? .14 : .03)) { pl.st = 'climb'; pl.wallT = 0; pl.n.copy(wall.n); pl.on = wall.body; pl.v.set(0, 0, 0); say('grip'); } } else pl.wallT = 0;
+    if (push > .5 && !pl.held && !pl.pound && pl.noClimb <= 0 && !(wall.body && wall.body.m < 3)) { pl.wallT += dt; const under = !wall.box || c.copy(pl.p).addScaledVector(u, -.1).sub(wall.box.c).dot(u) < tall(wall.box, u); if (under && pl.wallT > (wall.body ? .3 : pl.st === 'ground' ? .14 : .03)) { pl.st = 'climb'; pl.wallT = 0; pl.dashT = 0; pl.airDash = false; pl.n.copy(wall.n); pl.on = wall.body; pl.v.set(0, 0, 0); say('grip'); } } else pl.wallT = 0;
   }
+}
+// ── 바이크: 막대 쪽으로 꺾고, 드리프트로 미끄러지며 힘을 모아 놓을 때 튀어 나간다. 물 위도 달린다 ──
+export const bike = { at: null, face: new V(0, 0, 1), up: new V(0, 1, 0) };
+export const nearBike = () => !!bike.at && pl.st !== 'bike' && pl.st !== 'seat' && !pl.held && bike.at.distanceTo(pl.p) < 2.7;
+export function mount() { drop(); pl.p.copy(bike.at); pl.face.copy(bike.face); pl.st = 'bike'; pl.on = null; pl.pound = pl.dashT = pl.drift = pl.dl = pl.boost = pl.slip = 0; bike.at = null; say('mount'); }
+export function dismount() { bike.at = pl.p.clone(); bike.face.copy(pl.face); bike.up.copy(pl.n.lengthSq() ? pl.n : pl.up); pl.st = 'air'; pl.air = 0; pl.v.multiplyScalar(.5).addScaledVector(pl.up, 6.5).addScaledVector(b.crossVectors(pl.face, pl.up), 2.6); say('jump'); }
+function ride(dt, inp) {
+  const u = pl.up, f = pl.face, onW = heightAt(pl.p) < -.3 && pl.p.length() - waterAt(pl.p) < RAD + .12, gnd = pl.bg; let vy = pl.v.dot(u); const vf0 = pl.v.dot(f), sf = pl.surf = onW ? 'water' : gnd ? surface(pl.p) : 'air', drift = inp.dash && Math.abs(vf0) > 6 && gnd;
+  const err = pl.moving ? Math.atan2(c.crossVectors(f, wish).dot(u), f.dot(wish)) : 0, back = pl.moving && Math.abs(err) > 2.4 && vf0 < 5, rate = (drift ? 3.3 : 2.5) * Math.min(1, .35 + Math.abs(vf0) / 7) * (gnd ? 1 : .55), dy = Math.max(-rate * dt, Math.min(rate * dt, back ? 0 : err)); pl.steer += (Math.max(-1, Math.min(1, err * 1.6)) - pl.steer) * Math.min(1, dt * 9); f.applyAxisAngle(u, dy).normalize();
+  let vf = pl.v.dot(f), vl = pl.v.dot(c.crossVectors(f, u)); const top = (sf === 'sand' ? 17 : sf === 'water' ? 18 : 21) + (pl.boost > 0 ? 9 : 0);
+  if (gnd) { const want = back ? -5 : pl.moving * top * (drift ? .86 : 1), k = pl.moving ? (want > vf ? (pl.boost > 0 ? 44 : 17) : 9) : 7; vf += Math.max(-k * dt, Math.min(k * dt, want - vf)); vl *= Math.exp(-dt * (drift ? 1.5 : sf === 'snow' ? 2.4 : sf === 'water' ? 3.2 : 9)); }
+  if (drift && Math.abs(vl) > 1.6) { pl.drift += dt * (Math.abs(vl) > 4 ? 1.35 : 1); const lv = pl.drift > 1.5 ? 2 : pl.drift > .65 ? 1 : 0; if (lv > pl.dl) say('driftup', lv); pl.dl = lv; } else if (!inp.dash) { if (pl.dl) { pl.boost = pl.dl === 2 ? 1.1 : .6; say('boost', pl.dl); } pl.drift = 0; pl.dl = 0; }
+  if (pl.boost > 0) pl.boost -= dt; pl.slip = drift || sf === 'snow' ? vl : 0; pl.vf = vf; vy -= 25 * dt; if (pl.buf > 0 && pl.coy > 0) { vy = Math.max(vy, 0) + 9.5; pl.buf = pl.coy = 0; pl.bg = 0; pl.air = 0; say('jump'); }
+  c.crossVectors(f, u); pl.v.copy(f).multiplyScalar(vf).addScaledVector(c, vl).addScaledVector(u, vy); const fall = -vy; if (gnd && vy < 1) pl.v.addScaledVector(pl.n, -1.5); const r = slide(dt, .5); pl.bg = 0;
+  if (r.hit > 7) { say('crash', r.hit); pl.drift = pl.dl = pl.boost = 0; if (r.wall) pl.v.addScaledVector(r.wall.n, Math.min(5, r.hit * .3)); }
+  const w2 = waterAt(pl.p) + RAD - .08; if (heightAt(pl.p) < -.3 && pl.p.length() < w2) { pl.p.setLength(w2); const y = pl.v.dot(u); if (y < 0) pl.v.addScaledVector(u, -y); pl.bg = 1; pl.n.lerp(u, .3).normalize(); }
+  else if (r.gr) { pl.bg = 1; pl.n.lerp(r.gr.n, gnd ? .25 : .7).normalize(); }
+  else if (gnd && pl.v.dot(u) < 1.5) { const s = contacts(b.copy(pl.p).addScaledVector(u, -.3).clone(), RAD).find(o => o.n.dot(u) > .5); if (s && s.d > 0) { pl.p.addScaledVector(u, -Math.max(0, .28 - (RAD - s.d))); pl.bg = 1; pl.n.lerp(s.n, .25).normalize(); } }
+  if (pl.bg) { pl.coy = .14; if (!gnd && pl.air > .15) say('land', fall); pl.air = 0; } else pl.n.lerp(u, dt * 2).normalize();
 }
 const tall = (B, u) => Math.abs(b.set(1, 0, 0).applyQuaternion(B.q).dot(u)) * B.h.x + Math.abs(b.set(0, 1, 0).applyQuaternion(B.q).dot(u)) * B.h.y + Math.abs(b.set(0, 0, 1).applyQuaternion(B.q).dot(u)) * B.h.z;
 function climb(dt, inp) {
@@ -90,18 +133,18 @@ function climb(dt, inp) {
 
 // ── 조종석: 막대로 좌우를 돌리고 앞뒤로 기운다 ──
 function seated(dt, inp) {
-  const s = pl.seat, o = bodies.find(k => k.parts.includes(s)); if (!o || inp.jump) { if (o) { o.rider = false; pl.v.copy(o.v); } pl.st = 'air'; pl.air = 0; pl.v.addScaledVector(pl.up, 8); pl.seat = null; pl.buf = 0; say('jump'); return; }
-  wake(o); o.rider = true; if (o.on > 0) o.on = Math.max(o.on, 2); // 타고 있는 동안은 안 꺼진다
+  const s = pl.seat, o = bodies.find(k => k.parts.includes(s)); if (!o || inp.jump) { if (o && o.held !== 'net') { o.rider = false; pl.v.copy(o.v); } pl.st = 'air'; pl.air = 0; pl.v.addScaledVector(pl.up, 8); pl.seat = null; pl.buf = 0; say('jump'); return; }
+  const mine = o.held !== 'net'; if (mine) { wake(o); o.rider = true; o.own = 1; } if (mine && o.on > 0) o.on = Math.max(o.on, 2); // 타고 있는 동안은 안 꺼진다
   const u = pl.up; a.set(0, 1, 0).applyQuaternion(s.wq); pl.p.copy(s.wp).addScaledVector(a, .85); pl.v.copy(o.v); pl.face.set(0, 0, 1).applyQuaternion(s.wq); flat(pl.face, u).normalize();
-  o.w.addScaledVector(u, -inp.x * dt * 6); b.crossVectors(u, pl.face); o.w.addScaledVector(b, inp.y * dt * 5.2);
+  if (!mine) return; o.w.addScaledVector(u, -inp.x * dt * 6); b.crossVectors(u, pl.face); o.w.addScaledVector(b, inp.y * dt * 5.2);
 }
 
 // ── 들기, 던지기, 붙이기 ──
 const eye = new V(), dir = new V();
 export function target() { // 앞에 있는 들 수 있는 것
-  if (pl.held || pl.st === 'climb' || pl.st === 'glide' || pl.st === 'seat') return null; let best = null, bs = 1e9; dir.copy(pl.face);
+  if (pl.held || pl.st !== 'ground' && pl.st !== 'swim' && pl.st !== 'air' || pl.pound) return null; let best = null, bs = 1e9; dir.copy(pl.face);
   const test = (pos, r, x) => { a.subVectors(pos, pl.p); const d = Math.max(0, a.length() - r); if (d > 2.6) return; const s = d - a.normalize().dot(dir) * 1.5; if (a.dot(dir) < -.2 && d > .3) return; if (s < bs) { bs = s; best = x; } };
-  for (const o of bodies) if (o.p.distanceTo(pl.p) < o.rad + 4 && o !== pl.on) for (const s of o.parts) test(s.wp, s.box.rad * .7, { o, s });
+  for (const o of bodies) if (!o.held && o.p.distanceTo(pl.p) < o.rad + 4 && o !== pl.on) for (const s of o.parts) test(s.wp, s.box.rad * .7, { o, s });
   if (!best) for (const B of boxesAt(pl.p)) if (B.tree) { c.copy(pl.p).sub(B.c); test(T.copy(B.c).addScaledVector(pl.up, c.dot(pl.up)), .4, { tree: B.tree }); }
   return best;
 }
@@ -109,12 +152,13 @@ export function grab(t, whole = true) {
   if (!t) return null; let o = t.o, s = t.s;
   if (t.tree) { const B = t.tree.box; removeBox(B); t.tree.gone = true; o = makeBody([{ t: 'log', p: a.copy(B.c), q: B.q.clone().multiply(q.setFromAxisAngle(b.set(1, 0, 0), Math.PI / 2)) }]); s = o.parts[0]; say('uproot', t.tree); }
   else if (!whole && o.parts.length > 1) { o = splitOff(o, s); s = o.parts[0]; say('split'); }
-  if (pl.on === o) pl.on = null; wakeNear(o.p, o.rad + 1); pl.held = o; o.held = true; o.rider = false; pl.part = s; q.copy(yawQ()).invert(); pl.hq.copy(q).multiply(o.q); say('grab'); return o;
+  if (pl.on === o) pl.on = null; wakeNear(o.p, o.rad + 1); pl.held = o; o.held = true; o.own = 1; o.rider = false; pl.part = s; q.copy(yawQ()).invert(); pl.hq.copy(q).multiply(o.q); say('grab'); return o;
 }
 export function yawQ() { const x = new V().crossVectors(pl.up, pl.face).normalize(); return new Q().setFromRotationMatrix(m4.makeBasis(x, pl.up, pl.face)); }
 export function spin(axis = 0) { if (!pl.held) return; q.setFromAxisAngle(b.set(axis ? 1 : 0, axis ? 0 : 1, 0), Math.PI / 4 * (axis ? 2 : 1)); pl.hq.premultiply(q); say('spin'); }
 export function drop() { const o = pl.held; if (!o) return; pl.held = null; o.held = false; o.v.clampLength(0, 5); wake(o); say('drop'); return o; }
-export function toss() { const o = drop(); if (!o) return; const p = Math.min(19, 60 / o.m + 9); o.v.copy(pl.aim).multiplyScalar(p).addScaledVector(pl.up, 3.5).add(flat(a.copy(pl.v), pl.up)); o.w.crossVectors(pl.up, pl.aim).multiplyScalar(3); o.thrown = 1; pl.throwT = .35; say('toss', o); }
+export const tossSpeed = (o, k) => Math.min(19, 60 / o.m + 9) * (.62 + k * .95);
+export function toss(k = .4) { const o = drop(); pl.charge = 0; if (!o) return; const p = tossSpeed(o, k); o.v.copy(pl.aim).multiplyScalar(p).addScaledVector(pl.up, 3.5 + k * 3).add(flat(a.copy(pl.v), pl.up)); o.w.crossVectors(pl.up, pl.aim).multiplyScalar(3); o.thrown = 1; pl.throwT = .35; say('toss', o); }
 export function stick() { const o = pl.held; if (!o) return false; const s = snap(o); if (!s) return false; pl.held = null; o.held = false; const p = s.p.clone(), r = glue(o, s); r.held = false; say('glue', p); return r; }
 function hold(dt, inp) {
   const o = pl.held; if (!o) return; if (!bodies.includes(o)) { pl.held = null; return; }
