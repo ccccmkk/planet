@@ -36,6 +36,9 @@ export function place(o) {
 export const wake = o => { o.sleep = false; o.still = 0; };
 export function wakeNear(p, r) { for (const o of bodies) if (o.sleep && o.p.distanceTo(p) < o.rad + r) wake(o); }
 export function removeBody(o) { const i = bodies.indexOf(o); if (i >= 0) { bodies.splice(i, 1); events.gone?.(o); } wakeNear(o.p, o.rad + 1); }
+export function upright(o, s) { // 넘어진 탈것을 의자가 위로 오게 세운다
+  up.copy(o.p).normalize(); b.set(0, 1, 0).applyQuaternion(s.wq); if (b.dot(up) > .75) return false; o.q.premultiply(q1.setFromUnitVectors(b, up)).normalize(); place(o); let low = 1e9; for (const x of o.parts) for (const l of TYPES[x.t].pts) { c.copy(l).applyQuaternion(x.wq).add(x.wp); low = Math.min(low, c.length() - R - heightAt(c)); } if (low < .05) { o.p.addScaledVector(up, .08 - low); place(o); } o.v.set(0, 0, 0); o.w.set(0, 0, 0); wake(o); return true;
+}
 export function impulse(o, j, at) { o.v.addScaledVector(j, 1 / o.m); o.w.add(a.subVectors(at, o.p).cross(j).applyMatrix3(o.wi)); wake(o); }
 export function pointVel(o, at, out) { return out.subVectors(at, o.p).cross(o.w).negate().add(o.v); }
 
@@ -102,9 +105,12 @@ const nearBoxes = new Set();
 export function blast(p, r, pow, skip) { // 충격파: 둘레의 물건을 밀어 올린다
   for (const o of bodies) { if (o === skip || o.held) continue; c.subVectors(o.p, p); const d = c.length() - o.rad * .5; if (d > r) continue; const k = 1 - Math.max(0, d) / r; up.copy(o.p).normalize(); c.normalize().multiplyScalar(.6).addScaledVector(up, .9).multiplyScalar(pow * k * Math.min(1, 9 / o.m)); o.v.add(c); o.w.crossVectors(up, c).multiplyScalar(.5); wake(o); o.own = 1; }
 }
+export const tune = { it: 10, crowd: false, eyes: [], far: 72 }; // perf.js가 조절한다. eyes: 사람들 자리
 export function step(dt, vents = []) {
   cons.length = 0;
   for (const o of bodies) {
+    if (tune.eyes.length && !(o.on > 0) && !o.held && !o.rider) { // 아무도 안 보는 먼 물건은 멈춰 두었다가 가까이 가면 이어서 움직인다
+      let d = 1e9; for (const e of tune.eyes) d = Math.min(d, e.distanceTo(o.p)); if (d > tune.far) { if (!o.sleep) { o.sleep = true; o.froze = true; } continue; } if (o.froze) { o.froze = false; wake(o); } }
     if (o.on > 0) { o.on = Math.max(0, o.on - dt); wake(o); } if (o.held) wake(o); if (o.sleep) continue;
     up.copy(o.p).normalize(); const alt = o.p.length() - R, thin = Math.max(0, 1 - Math.max(0, alt - 34) / 14); F.set(0, 0, 0); a.set(0, 0, 0); let wet = 0;
     if (o.held === 'net') { o.touch = 0; continue; } // 다른 사람이 움직이는 중: net.js가 자리를 맞춘다
@@ -133,7 +139,7 @@ export function step(dt, vents = []) {
   }
   // 자는 물건은 움직이지 않는 벽처럼 다룬다
   for (const k of cons) { if (k.A.sleep && k.B) { const t = k.A; k.A = k.B; k.B = null; const r = k.ra; k.ra = k.rb; k.rb = r; k.n.negate(); } else if (k.B?.sleep) k.B = null; else continue; masses(k); }
-  for (let it = 0; it < 10; it++) for (const k of cons) {
+  for (let it = 0; it < tune.it; it++) for (const k of cons) {
     if (k.A.sleep) continue; let vn = rel(k, vel).dot(k.n), j = (k.bias - vn) / k.m, o = k.jn; k.jn = Math.max(0, o + j); if (k.jn !== o) push(k, k.n, k.jn - o);
     const lim = k.mu * k.jn; o = k.j1; k.j1 = Math.max(-lim, Math.min(lim, o - rel(k, vel).dot(k.t1) / k.m1)); push(k, k.t1, k.j1 - o); o = k.j2; k.j2 = Math.max(-lim, Math.min(lim, o - rel(k, vel).dot(k.t2) / k.m2)); push(k, k.t2, k.j2 - o);
   }
@@ -142,6 +148,6 @@ export function step(dt, vents = []) {
   for (const o of bodies) { if (o.sleep) continue;
     o.p.addScaledVector(o.v, dt); const w = o.w.length(); if (w > 1e-5) o.q.premultiply(q1.setFromAxisAngle(a.copy(o.w).divideScalar(w), w * dt)).normalize();
     const g = R + heightAt(o.p); if (o.p.length() < g - 1) { o.p.setLength(g + o.rad); o.v.set(0, 0, 0); } place(o);
-    if (o.v.lengthSq() < .06 && o.w.lengthSq() < .1 && (o.touch || o.wet) && !o.held && !o.rider) { if ((o.still += dt) > .7) { o.sleep = true; o.v.set(0, 0, 0); o.w.set(0, 0, 0); } } else o.still = 0; o.touch = 0;
+    if (o.v.lengthSq() < (tune.crowd ? .3 : .06) && o.w.lengthSq() < (tune.crowd ? .5 : .1) && (o.touch || o.wet) && !o.held && !o.rider) { if ((o.still += dt) > (tune.crowd ? .3 : .7)) { o.sleep = true; o.v.set(0, 0, 0); o.w.set(0, 0, 0); } } else o.still = 0; o.touch = 0;
   }
 }

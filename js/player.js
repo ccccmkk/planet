@@ -1,7 +1,7 @@
 // 주인공 움직임: 걷기, 대시, 내려찍기, 벽 타기, 활강, 헤엄, 바이크, 들기, 조종
 import { Vector3 as V, Quaternion as Q, Matrix4 } from 'three';
 import { R, heightAt, touchTerrain, touchBox, boxesAt, ground, PLACE, removeBox, VENTS, waterAt, surface } from './world.js';
-import { bodies, TYPES, impulse, pointVel, makeBody, snap, glue, splitOff, removeBody, wakeNear, wake } from './physics.js';
+import { bodies, upright, TYPES, impulse, pointVel, makeBody, snap, glue, splitOff, removeBody, wakeNear, wake } from './physics.js';
 export const RAD = .5, STEEP = .62;
 const a = new V(), b = new V(), c = new V(), T = new V(), wish = new V(), q = new Q(), m4 = new Matrix4();
 export const pl = {
@@ -167,4 +167,4 @@ function hold(dt, inp) {
   q.copy(yawQ()).multiply(pl.hq).multiply(new Q().copy(o.q).invert()); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const ang = 2 * Math.acos(Math.min(1, q.w)), s = Math.sqrt(1 - Math.min(1, q.w * q.w)); a.set(q.x, q.y, q.z); if (s > 1e-3) a.divideScalar(s).multiplyScalar(Math.min(9, ang * 11)); else a.set(0, 0, 0); o.w.lerp(a, 1 - Math.exp(-dt * 18));
 }
 export function sit() { let best = null, bd = 3.8; for (const o of bodies) for (const s of o.parts) if (s.t === 'seat' && s.wp.distanceTo(pl.p) < bd) { bd = s.wp.distanceTo(pl.p); best = s; } return best; }
-export function take(s) { drop(); pl.seat = s; pl.st = 'seat'; pl.on = null; say('sit'); }
+export function take(s) { drop(); const o = bodies.find(k => k.parts.includes(s)); if (o && o.held !== 'net' && upright(o, s)) say('hop'); pl.seat = s; pl.st = 'seat'; pl.on = null; say('sit'); }
