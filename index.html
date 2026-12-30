@@ -37,7 +37,9 @@ button:focus-visible{outline:3px solid #7fe0d0;outline-offset:5px}
 #tray #home{grid-column:1}
 #stick{position:fixed;width:104px;height:104px;margin:-52px;border:4px dotted #f7eedaa8;border-radius:50%;pointer-events:none}
 #nub{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;background:var(--paper);box-shadow:0 -3px 0 var(--ink),0 3px 0 var(--ink),3px 0 0 var(--ink),-3px 0 0 var(--ink)}
-#tip,#toast{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 40px);padding:8px 14px;background:var(--ink);text-align:center;pointer-events:none;word-break:keep-all}
+#mini{position:fixed;left:var(--l);top:calc(var(--t) + 44px);width:88px;height:88px;image-rendering:pixelated;cursor:pointer;touch-action:manipulation}
+#map{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;background:#251d3ae0;z-index:5}#gwrap{position:relative;width:min(86vw,64vh,460px);aspect-ratio:1}#globe{width:100%;height:100%;image-rendering:pixelated;touch-action:none;cursor:grab}#gwrap span{position:absolute;transform:translate(-50%,6px);font-size:13px;white-space:nowrap;pointer-events:none;text-shadow:2px 0 0 var(--ink),-2px 0 0 var(--ink),0 2px 0 var(--ink),0 -2px 0 var(--ink)}#map p{font-size:13px}#map i{display:inline-block;width:9px;height:9px;margin:0 5px 0 10px}#mapx{min-width:110px;height:48px}
+#tip,#toast{position:fixed;left:calc(50% + 48px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 136px);padding:8px 14px;background:var(--ink);text-align:center;pointer-events:none;word-break:keep-all}
 #tip{top:calc(var(--t) + 62px)}#toast{top:calc(var(--t) + 112px);background:var(--red)}
 #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--t) + 9vh) 20px calc(var(--b) + 7vh);pointer-events:none;text-align:center}
 #title h1{font-size:clamp(66px,22vw,132px);line-height:1.12;color:var(--paper);filter:drop-shadow(0 5px 0 var(--red)) drop-shadow(0 5px 0 var(--ink))}
@@ -50,8 +52,10 @@ button:focus-visible{outline:3px solid #7fe0d0;outline-offset:5px}
 <div id="title"><h1>작은<br>행성</h1><p id="load">행성을 빚는 중</p><div id="menu"><button id="go" class="o" hidden>혼자 하기</button><button id="multi" hidden>같이 하기</button></div></div>
 <div id="hud" hidden>
   <div id="top"><div id="stars"><canvas id="si" width="11" height="11" aria-hidden="true"></canvas><span id="n" aria-label="찾은 별조각">0</span></div><div id="tr"><button id="who" hidden>1명</button><button id="bag">꾸러미</button></div></div>
+  <canvas id="mini" role="button" aria-label="지도 열기"></canvas>
+  <div id="map" hidden><div id="gwrap"><canvas id="globe" aria-label="행성 지도. 끌면 돌아간다"></canvas></div><p><i style="background:#ffd84a"></i>별조각 <i style="background:#e5484d"></i>바이크 <i style="background:#f2f5e4"></i>바람</p><button id="mapx">닫기</button></div>
   <div id="tip" hidden></div><div id="toast" role="status" hidden></div>
-  <div id="tray" hidden><button id="home" class="s">시작점</button><button id="snd" class="s">소리</button><button id="vib" class="s">진동</button><button id="reset" class="s">초기화</button></div>
+  <div id="tray" hidden><button id="home" class="s">시작점</button><button id="snd" class="s">소리</button><button id="vib" class="s">진동</button><button id="look" class="s">도트</button><button id="reset" class="s">초기화</button></div>
   <div id="stick" hidden><div id="nub"></div></div>
   <div id="acts">
     <button id="fire" data-act="fire" class="o" hidden>점화</button><button id="sit" data-act="sit" hidden>앉기</button><button id="split" data-act="split" hidden>떼기</button>
