@@ -1,0 +1,1 @@
+{"name":"planet","private":true,"type":"module","scripts":{"test":"node --import ./test/hook.mjs --test test/*.test.mjs"}}
