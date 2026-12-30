@@ -119,7 +119,7 @@ export function step(dt, vents = []) {
     for (const e of vents) if (alt < e.h + 6) { b.copy(e.dir).multiplyScalar(o.p.dot(e.dir)); if (o.p.dot(e.dir) > 0 && b.distanceTo(o.p) < e.r + .5) F.addScaledVector(up, o.m * GRAV * (o.m < 8 ? 1.7 : .7)); }
     o.wet = wet / o.m; o.v.addScaledVector(F, dt / o.m); o.w.addScaledVector(a.applyMatrix3(o.wi), dt);
     const fly = o.lift || o.on > 0, dl = Math.exp(-dt * (.08 + o.wet * 1.1 + (o.lift ? .35 : 0) + (o.on > 0 ? .3 : 0))), dw = Math.exp(-dt * (.5 + o.wet * 2.5 + (fly ? 1.8 : 0) + (o.rider ? 2 : 0))); o.v.multiplyScalar(dl); o.w.multiplyScalar(dw);
-    if (fly || o.rider) { b.copy(o.seat ? AX[1] : AX[1]); if (o.seat) { b.applyQuaternion(o.seat.wq); o.w.addScaledVector(c.crossVectors(b, up), dt * (o.rider ? 5 : 2)); } }
+    if (fly || o.rider) { b.copy(o.seat ? AX[1] : AX[1]); if (o.seat) { b.applyQuaternion(o.seat.wq); o.w.addScaledVector(c.crossVectors(b, up), dt * (o.rider ? b.dot(up) < .35 ? 17 : 5 : 2)); } }
     if (o.v.lengthSq() > 1600) o.v.setLength(40); if (o.w.lengthSq() > 144) o.w.setLength(12);
   }
   for (let i = 0; i < bodies.length; i++) { // 충돌 찾기
