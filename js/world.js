@@ -177,6 +177,6 @@ export function colorOf(c, rock) { // 땅 색과 바위 색을 따로 준다. �
   if (v < 24 + nz * 3) return v < 5 && h < 17 ? '#f07a34' : rock ? '#6a4a5a' : '#7d5a62';
   if (rock) return s < 26 ? '#93a5c8' : ang(d, PLACE.canyon) < 25 ? '#c8794e' : '#b0704f';
   if (h < -3.5) return '#3f8f92'; if (h < -.2) return '#b9b77c'; if (h < .4) return '#eccd86';
-  if (s < 25 + nz * 2) return '#eef0ee'; if (ang(d, PLACE.canyon) < 24 + nz * 3) return '#dba05c'; if (ang(d, PLACE.forest) < 25 + nz * 4) return '#b3a046';
+  if (s < 25 + nz * 2) return '#dde3ea'; if (ang(d, PLACE.canyon) < 24 + nz * 3) return '#dba05c'; if (ang(d, PLACE.forest) < 25 + nz * 4) return '#b3a046';
   return '#97b548';
 }

@@ -24,13 +24,17 @@ button:focus-visible{outline:3px solid #7fe0d0;outline-offset:5px}
 #stars{display:flex;align-items:center;gap:8px;font-size:20px;text-shadow:3px 0 0 var(--ink),-3px 0 0 var(--ink),0 3px 0 var(--ink),0 -3px 0 var(--ink),2px 2px 0 var(--ink),-2px 2px 0 var(--ink),2px -2px 0 var(--ink),-2px -2px 0 var(--ink)}
 #stars canvas{width:30px;height:30px;image-rendering:pixelated}
 #bag{min-width:64px;height:44px;padding:0 12px}
-#tray{position:fixed;top:calc(var(--t) + 58px);right:var(--r);width:min(270px,calc(100vw - 28px));display:grid;grid-template-columns:repeat(3,1fr);gap:9px;padding:12px;background:#3a3560;box-shadow:0 -3px 0 var(--ink),0 3px 0 var(--ink),3px 0 0 var(--ink),-3px 0 0 var(--ink)}
+#tray{position:fixed;top:calc(var(--t) + 58px);right:var(--r);width:min(312px,calc(100vw - 28px));display:grid;grid-template-columns:repeat(4,1fr);gap:9px;padding:12px;background:#3a3560;box-shadow:0 -3px 0 var(--ink),0 3px 0 var(--ink),3px 0 0 var(--ink),-3px 0 0 var(--ink)}
 #tray button{padding:4px 2px 9px;display:grid;justify-items:center;font-size:13px;min-height:44px}
-#tray img{width:60px;height:60px;image-rendering:pixelated}
-#tray .s{order:9;padding:0 2px 4px;display:grid;place-items:center}
+#tray img{width:54px;height:54px;image-rendering:pixelated}
+#tray .s{order:9;font-size:12px;padding:0 2px 4px;display:grid;place-items:center}
 #acts button{position:fixed;height:50px;width:66px;right:calc(var(--r) + var(--x));bottom:calc(var(--b) + var(--y))}
 #acts #jump{--x:0px;--y:0px;width:92px;height:84px;font-size:20px}
-#grab{--x:106px;--y:0px}#toss{--x:106px;--y:64px}#sit,#glue{--x:0px;--y:98px}#split{--x:106px;--y:64px}#spin{--x:80px;--y:128px}#flip{--x:0px;--y:162px}#fire{--x:0px;--y:226px}
+#acts #dash{--x:106px;--y:0px;width:74px;height:62px;font-size:16px;white-space:nowrap;padding:0}#grab{--x:0px;--y:98px}#toss,#split{--x:80px;--y:98px}#sit,#glue{--x:0px;--y:162px}#spin{--x:80px;--y:162px}#flip{--x:80px;--y:226px}#fire{--x:0px;--y:226px}#hello{--x:194px;--y:0px}
+#tr{display:flex;gap:12px}#who{height:44px;padding:0 12px;min-width:56px;background:#7fe0d0}
+.tag{position:fixed;left:0;top:0;padding:1px 7px;background:#251d3ad9;font-size:13px;pointer-events:none;white-space:nowrap;will-change:transform}
+#menu{display:grid;gap:18px;min-width:210px}
+#tray #home{grid-column:1}
 #stick{position:fixed;width:104px;height:104px;margin:-52px;border:4px dotted #f7eedaa8;border-radius:50%;pointer-events:none}
 #nub{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;background:var(--paper);box-shadow:0 -3px 0 var(--ink),0 3px 0 var(--ink),3px 0 0 var(--ink),-3px 0 0 var(--ink)}
 #tip,#toast{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 40px);padding:8px 14px;background:var(--ink);text-align:center;pointer-events:none;word-break:keep-all}
@@ -38,21 +42,21 @@ button:focus-visible{outline:3px solid #7fe0d0;outline-offset:5px}
 #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--t) + 9vh) 20px calc(var(--b) + 7vh);pointer-events:none;text-align:center}
 #title h1{font-size:clamp(66px,22vw,132px);line-height:1.12;color:var(--paper);filter:drop-shadow(0 5px 0 var(--red)) drop-shadow(0 5px 0 var(--ink))}
 #title button{pointer-events:auto;font-size:22px;padding:14px 40px 18px}
-@media(max-height:480px){#tip{left:38%}#toast{top:calc(var(--t) + 108px);left:38%}#tray{grid-template-columns:repeat(3,1fr)}#tray img{width:42px;height:42px}}
+@media(max-height:480px){#tip{left:38%}#toast{top:calc(var(--t) + 108px);left:38%}#tray img{width:42px;height:42px}}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="게임 화면"></canvas>
-<div id="title"><h1>작은<br>행성</h1><p id="load">행성을 빚는 중</p><button id="go" class="o" hidden>시작</button></div>
+<div id="title"><h1>작은<br>행성</h1><p id="load">행성을 빚는 중</p><div id="menu"><button id="go" class="o" hidden>혼자 하기</button><button id="multi" hidden>같이 하기</button></div></div>
 <div id="hud" hidden>
-  <div id="top"><div id="stars"><canvas id="si" width="11" height="11" aria-hidden="true"></canvas><span id="n" aria-label="찾은 별조각">0</span></div><button id="bag">꾸러미</button></div>
+  <div id="top"><div id="stars"><canvas id="si" width="11" height="11" aria-hidden="true"></canvas><span id="n" aria-label="찾은 별조각">0</span></div><div id="tr"><button id="who" hidden>1명</button><button id="bag">꾸러미</button></div></div>
   <div id="tip" hidden></div><div id="toast" role="status" hidden></div>
-  <div id="tray" hidden><button id="home" class="s">시작점</button><button id="snd" class="s">소리</button><button id="reset" class="s">초기화</button></div>
+  <div id="tray" hidden><button id="home" class="s">시작점</button><button id="snd" class="s">소리</button><button id="vib" class="s">진동</button><button id="reset" class="s">초기화</button></div>
   <div id="stick" hidden><div id="nub"></div></div>
   <div id="acts">
     <button id="fire" data-act="fire" class="o" hidden>점화</button><button id="sit" data-act="sit" hidden>앉기</button><button id="split" data-act="split" hidden>떼기</button>
-    <button id="spin" data-act="spin" hidden>돌리기</button><button id="flip" data-act="flip" hidden>눕히기</button><button id="toss" data-act="toss" hidden>던지기</button>
-    <button id="glue" data-act="glue" class="o" hidden>붙이기</button><button id="grab" data-act="grab" hidden>잡기</button><button id="jump">점프</button>
+    <button id="spin" data-act="spin" hidden>돌리기</button><button id="flip" data-act="flip" hidden>눕히기</button><button id="toss" hidden>던지기</button>
+    <button id="glue" data-act="glue" class="o" hidden>붙이기</button><button id="grab" data-act="grab" hidden>잡기</button><button id="hello" data-act="hello" hidden>안녕</button><button id="dash">대시</button><button id="jump">점프</button>
   </div>
 </div>
 <script>{const g=document.getElementById('si').getContext('2d'),r=['.....#.....','....#o#....','....#o#....','#####o#####','#ooooooooo#','.#ooooooo#.','..#ooooo#..','..#ooooo#..','.#ooo#ooo#.','.#oo#.#oo#.','.###...###.'];r.forEach((l,y)=>[...l].forEach((c,x)=>{if(c!=='.'){g.fillStyle=c==='#'?'#251d3a':y<4?'#fff0a0':'#ffd84a';g.fillRect(x,y,1,1)}}))}</script>

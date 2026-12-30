@@ -18,8 +18,8 @@ export function makeBody(list, gid) { // list: [{t, p(세계), q(세계)}]
   const o = { id: uid++, gid: gid || pre + uid, own: 0, parts: list.map(l => ({ t: l.t, wp: l.p.clone(), wq: l.q.clone() })), p: new V(), q: new Q(), v: new V(), w: new V(), still: 0, sleep: false, held: false, on: 0, wet: 0, age: performance.now() };
   rebuild(o); bodies.push(o); return o;
 }
-function rebuild(o) { // 세계 좌표의 부품들로 무게중심과 관성을 다시 계산
-  o.m = 0; o.p.set(0, 0, 0); for (const s of o.parts) { const m = TYPES[s.t].m; o.m += m; o.p.addScaledVector(s.wp, m); } o.p.divideScalar(o.m); o.q.identity();
+let sigN = 0; function rebuild(o) { // 세계 좌표의 부품들로 무게중심과 관성을 다시 계산
+  o.sig = pre + ++sigN; o.m = 0; o.p.set(0, 0, 0); for (const s of o.parts) { const m = TYPES[s.t].m; o.m += m; o.p.addScaledVector(s.wp, m); } o.p.divideScalar(o.m); o.q.identity();
   const I = new Float64Array(9); o.rad = 0; o.lift = 0; o.jets = 0; o.seat = null;
   for (const s of o.parts) {
     const T = TYPES[s.t], [x, y, z] = T.h, m = T.m; s.lp = s.wp.clone().sub(o.p); s.lq = s.wq.clone(); o.rad = Math.max(o.rad, s.lp.length() + T.rad); o.lift += T.lift || 0; if (T.thrust) o.jets++; if (s.t === 'seat') o.seat ||= s;
@@ -112,6 +112,7 @@ export function step(dt, vents = []) {
   for (const o of bodies) {
     if (o.on > 0) { o.on = Math.max(0, o.on - dt); wake(o); } if (o.held) wake(o); if (o.sleep) continue;
     up.copy(o.p).normalize(); const alt = o.p.length() - R, thin = Math.max(0, 1 - Math.max(0, alt - 34) / 14); F.set(0, 0, 0); a.set(0, 0, 0); let wet = 0;
+    if (o.held === 'net') { o.touch = 0; continue; } // 다른 사람이 움직이는 중: net.js가 자리를 맞춘다
     if (!o.held) F.addScaledVector(up, -GRAV * o.m);
     for (const s of o.parts) {
       const t = TYPES[s.t], d = alt < 4 ? waterAt(s.wp) - s.wp.length() : -9, f = Math.max(0, Math.min(1, d / (t.rad * .9) + .5)); ra.subVectors(s.wp, o.p);
