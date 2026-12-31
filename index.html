@@ -35,6 +35,8 @@ button:focus-visible{outline:3px solid #7fe0d0;outline-offset:5px}
 .tag{position:fixed;left:0;top:0;padding:1px 7px;background:#251d3ad9;font-size:13px;pointer-events:none;white-space:nowrap;will-change:transform}
 #menu{display:grid;gap:18px;min-width:210px}
 #tray #home{grid-column:1}
+#place{position:fixed;left:0;right:0;top:27%;text-align:center;font-size:clamp(38px,12vw,72px);line-height:1.1;pointer-events:none;filter:drop-shadow(0 4px 0 var(--ink));animation:pl 2.6s both}#place.new{color:#ffd84a}@keyframes pl{0%{opacity:0;transform:translateY(14px)}12%,75%{opacity:1;transform:none}100%{opacity:0}}@media(prefers-reduced-motion:reduce){#place{animation:none}}
+#gwrap span.un{opacity:.75;color:#ffd84a}#globe{image-rendering:auto}
 #stick{position:fixed;width:104px;height:104px;margin:-52px;border:4px dotted #f7eedaa8;border-radius:50%;pointer-events:none}
 #nub{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;background:var(--paper);box-shadow:0 -3px 0 var(--ink),0 3px 0 var(--ink),3px 0 0 var(--ink),-3px 0 0 var(--ink)}
 #mini{position:fixed;left:var(--l);top:calc(var(--t) + 44px);width:88px;height:88px;image-rendering:pixelated;cursor:pointer;touch-action:manipulation}
@@ -53,7 +55,8 @@ button:focus-visible{outline:3px solid #7fe0d0;outline-offset:5px}
 <div id="hud" hidden>
   <div id="top"><div id="stars"><canvas id="si" width="11" height="11" aria-hidden="true"></canvas><span id="n" aria-label="찾은 별조각">0</span></div><div id="tr"><button id="who" hidden>1명</button><button id="bag">꾸러미</button></div></div>
   <canvas id="mini" role="button" aria-label="지도 열기"></canvas>
-  <div id="map" hidden><div id="gwrap"><canvas id="globe" aria-label="행성 지도. 끌면 돌아간다"></canvas></div><p><i style="background:#ffd84a"></i>별조각 <i style="background:#e5484d"></i>바이크 <i style="background:#f2f5e4"></i>바람</p><p id="mhint"></p><div id="mbtn"><button id="mgo" class="o" hidden>자동 이동</button><button id="mdraw">길 그리기</button><button id="mclr" hidden>지우기</button><button id="mapx">닫기</button></div></div>
+  <div id="map" hidden><div id="gwrap"><canvas id="globe" aria-label="행성 지도. 끌면 돌아간다"></canvas></div><p><i style="background:#ffd84a"></i>별조각 <i style="background:#e5484d"></i>바이크 <i style="background:#f2f5e4"></i>바람</p><p id="mhint"></p><div id="mbtn"><button id="mwarp" class="o" hidden></button><button id="mgo" class="o" hidden>자동 이동</button><button id="mdraw">길 그리기</button><button id="mclr" hidden>지우기</button><button id="mapx">닫기</button></div></div>
+  <div id="place" hidden></div>
   <div id="tip" hidden></div><div id="toast" role="status" hidden></div>
   <div id="tray" hidden><button id="home" class="s">시작점</button><button id="snd" class="s">소리</button><button id="vib" class="s">진동</button><button id="look" class="s">도트</button><button id="reset" class="s">초기화</button></div>
   <div id="stick" hidden><div id="nub"></div></div>

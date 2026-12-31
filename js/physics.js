@@ -112,7 +112,7 @@ export function step(dt, vents = []) {
     if (tune.eyes.length && !(o.on > 0) && !o.held && !o.rider) { // 아무도 안 보는 먼 물건은 멈춰 두었다가 가까이 가면 이어서 움직인다
       let d = 1e9; for (const e of tune.eyes) d = Math.min(d, e.distanceTo(o.p)); if (d > tune.far) { if (!o.sleep) { o.sleep = true; o.froze = true; } continue; } if (o.froze) { o.froze = false; wake(o); } }
     if (o.on > 0) { o.on = Math.max(0, o.on - dt); wake(o); } if (o.held) wake(o); if (o.sleep) continue;
-    up.copy(o.p).normalize(); const alt = o.p.length() - R, thin = Math.max(0, 1 - Math.max(0, alt - 34) / 14); F.set(0, 0, 0); a.set(0, 0, 0); let wet = 0;
+    up.copy(o.p).normalize(); const alt = o.p.length() - R, thin = Math.max(0, 1 - Math.max(0, alt - 78) / 22); F.set(0, 0, 0); a.set(0, 0, 0); let wet = 0;
     if (o.held === 'net') { o.touch = 0; continue; } // 다른 사람이 움직이는 중: net.js가 자리를 맞춘다
     if (!o.held) F.addScaledVector(up, -GRAV * o.m);
     for (const s of o.parts) {
@@ -128,12 +128,13 @@ export function step(dt, vents = []) {
     if (fly || o.rider) { b.copy(o.seat ? AX[1] : AX[1]); if (o.seat) { b.applyQuaternion(o.seat.wq); o.w.addScaledVector(c.crossVectors(b, up), dt * (o.rider ? b.dot(up) < .35 ? 17 : 5 : 2)); } }
     if (o.v.lengthSq() > 1600) o.v.setLength(40); if (o.w.lengthSq() > 144) o.w.setLength(12);
   }
-  for (let i = 0; i < bodies.length; i++) { // 충돌 찾기
-    const o = bodies[i];
+  const act = [], rest = []; for (const o of bodies) (o.sleep ? rest : act).push(o); const all = act.concat(rest); // 깨어 있는 것만 상대를 찾는다
+  for (let i = 0; i < act.length; i++) { // 충돌 찾기
+    const o = act[i];
     if (!o.sleep) for (const s of o.parts) { const t = TYPES[s.t], low = s.wp.length() - R - t.rad; nearBoxes.clear();
-      for (const l of t.pts) { pt.copy(l).applyQuaternion(s.wq).add(s.wp); for (const B of boxesAt(pt)) nearBoxes.add(B); if (low > 27) continue; const d = R + heightAt(pt) - pt.length(); if (d > 0) { normalAt(pt, n); contact(o, null, pt, n, d * Math.max(.2, n.dot(b.copy(pt).normalize())), .75); } }
+      for (const l of t.pts) { pt.copy(l).applyQuaternion(s.wq).add(s.wp); for (const B of boxesAt(pt)) nearBoxes.add(B); if (low > 62) continue; const d = R + heightAt(pt) - pt.length(); if (d > 0) { normalAt(pt, n); contact(o, null, pt, n, d * Math.max(.2, n.dot(b.copy(pt).normalize())), .75); } }
       for (const B of nearBoxes) boxBox(o, s.box, t.pts, null, B, corners(B), .6); }
-    for (let j = i + 1; j < bodies.length; j++) { const u = bodies[j]; if ((o.sleep && u.sleep) || o.noHit === u || u.noHit === o || o.p.distanceTo(u.p) > o.rad + u.rad) continue; const k0 = cons.length;
+    for (let j = i + 1; j < all.length; j++) { const u = all[j]; if ((o.sleep && u.sleep) || o.noHit === u || u.noHit === o || o.p.distanceTo(u.p) > o.rad + u.rad) continue; const k0 = cons.length;
       for (const s of o.parts) for (const w of u.parts) if (s.wp.distanceTo(w.wp) < s.box.rad + w.box.rad) boxBox(o, s.box, TYPES[s.t].pts, u, w.box, TYPES[w.t].pts, .6);
       if (cons.length > k0) { if (o.sleep && (u.v.lengthSq() > .3 || u.held)) wake(o); if (u.sleep && (o.v.lengthSq() > .3 || o.held)) wake(u); } }
   }

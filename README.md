@@ -4,6 +4,7 @@
 
 - 실행: `python3 -m http.server` 뒤 `index.html`
 - 시험: `npm test` (화면 없이 지형, 물리, 움직임을 돌려 본다)
+- 지형을 바꾸면 다시 굽기: `node --import ./test/hook.mjs tools/bake.mjs`
 - 설계와 파일 구조: `docs/design.md`
 - 도전과제는 `js/uni.js`로 KCM UNIVERSE 지갑에 들어간다
 

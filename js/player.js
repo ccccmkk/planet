@@ -11,7 +11,7 @@ export const pl = {
 };
 const say = (e, x) => pl.ev.push([e, x]);
 function contacts(p, r) {
-  const o = []; if (p.length() - R < 27) touchTerrain(p, r, o); for (const B of boxesAt(p)) touchBox(p, r, B, o);
+  const o = []; if (p.length() - R < 62) touchTerrain(p, r, o); for (const B of boxesAt(p)) touchBox(p, r, B, o);
   for (const k of bodies) if (k !== pl.held && k.p.distanceTo(p) < k.rad + r) for (const s of k.parts) touchBox(p, r, s.box, o, k); return o;
 }
 const flat = (v, n) => v.addScaledVector(n, -v.dot(n));
@@ -56,7 +56,7 @@ function walk(dt, inp) {
   if (pl.st === 'swim' && !swim && depth < -.25) pl.st = 'air';
   const sf = G ? pl.surf = pl.on ? 'wood' : surface(pl.p) : pl.surf;
   // 땅에서는 바로 서고 바로 꺾는다. 눈은 미끄럽고, 대시로 붙은 속도는 천천히 준다
-  const top = pl.st === 'swim' ? 4.4 : gl ? 11 : pl.held ? 6.2 : sf === 'sand' && G ? 7 : 8; h.sub(bh); const acc = G ? (sf === 'snow' ? 15 : h.length() > top + .4 ? 24 : 70) : gl ? 13 : pl.st === 'swim' ? 16 : 28;
+  const top = pl.st === 'swim' ? 5.4 : gl ? 13 : pl.held ? 6.2 : sf === 'sand' && G ? 8 : 9; h.sub(bh); const acc = G ? (sf === 'snow' ? 15 : h.length() > top + .4 ? 24 : 70) : gl ? 13 : pl.st === 'swim' ? 16 : 28;
   if (pl.dashT > 0) { pl.dashT -= dt; h.copy(pl.face).multiplyScalar(pl.dashV); if (!G) vy = gl ? -3 : 1.2; if (pl.dashT <= 0) h.multiplyScalar(gl ? .85 : G ? .72 : .62); h.add(bh); }
   else {
     if (gl) { if (pl.moving) turn(wish, 1 - Math.exp(-dt * 3.4)); a.copy(pl.face).multiplyScalar(pl.moving ? top : 7.5); } else a.copy(wish).multiplyScalar(pl.pound ? 1.5 : top);
@@ -98,8 +98,8 @@ export function dismount() { bike.at = pl.p.clone(); bike.face.copy(pl.face); bi
 function ride(dt, inp) {
   const u = pl.up, f = pl.face, onW = heightAt(pl.p) < -.3 && pl.p.length() - waterAt(pl.p) < RAD + .12, gnd = pl.bg; let vy = pl.v.dot(u); const vf0 = pl.v.dot(f), sf = pl.surf = onW ? 'water' : gnd ? surface(pl.p) : 'air', drift = inp.dash && Math.abs(vf0) > 6 && gnd;
   const err = pl.moving ? Math.atan2(c.crossVectors(f, wish).dot(u), f.dot(wish)) : 0, back = pl.moving && Math.abs(err) > 2.4 && vf0 < 5, rate = (drift ? 3.3 : 2.5) * Math.min(1, .35 + Math.abs(vf0) / 7) * (gnd ? 1 : .55), dy = Math.max(-rate * dt, Math.min(rate * dt, back ? 0 : err)); pl.steer += (Math.max(-1, Math.min(1, err * 1.6)) - pl.steer) * Math.min(1, dt * 9); f.applyAxisAngle(u, dy).normalize();
-  let vf = pl.v.dot(f), vl = pl.v.dot(c.crossVectors(f, u)); const top = (sf === 'sand' ? 17 : sf === 'water' ? 18 : 21) + (pl.boost > 0 ? 9 : 0);
-  if (gnd) { const want = back ? -5 : pl.moving * top * (drift ? .86 : 1), k = pl.moving ? (want > vf ? (pl.boost > 0 ? 44 : 17) : 9) : 7; vf += Math.max(-k * dt, Math.min(k * dt, want - vf)); vl *= Math.exp(-dt * (drift ? 1.5 : sf === 'snow' ? 2.4 : sf === 'water' ? 3.2 : 9)); }
+  let vf = pl.v.dot(f), vl = pl.v.dot(c.crossVectors(f, u)); const top = (sf === 'sand' ? 17 : sf === 'water' ? 21 : 26) + (pl.boost > 0 ? 9 : 0);
+  if (gnd) { const want = back ? -5 : pl.moving * top * (drift ? .86 : 1), k = pl.moving ? (want > vf ? (pl.boost > 0 ? 44 : 19) : 9) : 7; vf += Math.max(-k * dt, Math.min(k * dt, want - vf)); vl *= Math.exp(-dt * (drift ? 1.5 : sf === 'snow' ? 2.4 : sf === 'water' ? 3.2 : 9)); }
   if (drift && Math.abs(vl) > 1.6) { pl.drift += dt * (Math.abs(vl) > 4 ? 1.35 : 1); const lv = pl.drift > 1.5 ? 2 : pl.drift > .65 ? 1 : 0; if (lv > pl.dl) say('driftup', lv); pl.dl = lv; } else if (!inp.dash) { if (pl.dl) { pl.boost = pl.dl === 2 ? 1.1 : .6; say('boost', pl.dl); } pl.drift = 0; pl.dl = 0; }
   if (pl.boost > 0) pl.boost -= dt; pl.slip = drift || sf === 'snow' ? vl : 0; pl.vf = vf; vy -= 25 * dt; if (pl.buf > 0 && pl.coy > 0) { vy = Math.max(vy, 0) + 9.5; pl.buf = pl.coy = 0; pl.bg = 0; pl.air = 0; say('jump'); }
   c.crossVectors(f, u); pl.v.copy(f).multiplyScalar(vf).addScaledVector(c, vl).addScaledVector(u, vy); const fall = -vy; if (gnd && vy < 1) pl.v.addScaledVector(pl.n, -1.5); const r = slide(dt, .5); pl.bg = 0;

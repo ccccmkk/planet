@@ -1,16 +1,18 @@
-// 길 찾기: 행성을 고른 점 만 개로 덮고 A*로 잇는다. 물과 절벽은 비싸게 쳐서 되도록 돌아간다
+// 길 찾기: 행성을 고른 점 4만 개로 덮고 A*로 잇는다. 물과 절벽은 비싸게 쳐서 되도록 돌아간다
 import { Vector3 as V } from 'three';
 import { R, heightAt, normalAt, boxes, ground, D } from './world.js';
-const P = [], NB = [], cost = []; let H;
-{
+const P = [], cost = []; let NB = null, H;
+export function prepare() { // 처음 쓸 때 한 번. 점 4만 개
+  if (NB) return;
   const g = (1 + Math.sqrt(5)) / 2; for (const v of [[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]]) P.push(new V(...v).normalize());
   let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-  for (let k = 0; k < 5; k++) { const m = new Map(), mid = (a, b) => { const q = a < b ? a * 65536 + b : b * 65536 + a; if (!m.has(q)) { m.set(q, P.length); P.push(P[a].clone().add(P[b]).normalize()); } return m.get(q); }; F = F.flatMap(([a, b, c]) => { const x = mid(a, b), y = mid(b, c), z = mid(c, a); return [[a, x, z], [b, y, x], [c, z, y], [x, y, z]]; }); }
-  for (let i = 0; i < P.length; i++) NB.push(new Set()); for (const [a, b, c] of F) { NB[a].add(b).add(c); NB[b].add(a).add(c); NB[c].add(a).add(b); }
-  H = P.map(p => heightAt(p)); const n = new V(), bl = boxes.filter(b => b.kind === 'block' && b.c.length() - b.rad < R + 14), q = new V(); P.forEach((p, i) => { normalAt(p, n); q.copy(p).multiplyScalar(R + H[i] + 1); cost[i] = (H[i] < -.5 ? 2.1 : 1) + (n.dot(p) < .8 ? 2.2 : 0) + (bl.some(b => b.c.distanceTo(q) < b.rad * .8 + 1) ? 5 : 0); });
+  for (let k = 0; k < 6; k++) { const m = new Map(), mid = (a, b) => { const q = a < b ? a * 65536 + b : b * 65536 + a; if (!m.has(q)) { m.set(q, P.length); P.push(P[a].clone().add(P[b]).normalize()); } return m.get(q); }; F = F.flatMap(([a, b, c]) => { const x = mid(a, b), y = mid(b, c), z = mid(c, a); return [[a, x, z], [b, y, x], [c, z, y], [x, y, z]]; }); }
+  NB = Array.from(P, () => []); for (const [a, b, c] of F) { NB[a].push(b); NB[b].push(c); NB[c].push(a); } // 삼각형 방향이 같아서 이웃이 겹치지 않는다
+  H = P.map(p => heightAt(p)); const n = new V(), bl = boxes.filter(b => b.kind === 'block' && b.c.length() - b.rad < R + 60), q = new V(); const bh = new Map(); for (const b of bl) { const k = [b.c.x, b.c.y, b.c.z].map(v => Math.round(v / 24)); for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) { const q = [k[0] + x, k[1] + y, k[2] + z].join(); bh.has(q) ? bh.get(q).push(b) : bh.set(q, [b]); } }
+  P.forEach((p, i) => { normalAt(p, n); q.copy(p).multiplyScalar(R + H[i] + 1); cost[i] = (H[i] < -.5 ? 2.1 : 1) + (n.dot(p) < .8 ? 2.2 : 0) + ((bh.get([q.x, q.y, q.z].map(v => Math.round(v / 24)).join()) || []).some(b => b.c.distanceTo(q) < b.rad * .8 + 1) ? 5 : 0); });
 }
 const nearest = d => { let b = 0, s = -2; for (let i = 0; i < P.length; i++) { const x = P[i].dot(d); if (x > s) { s = x; b = i; } } return b; };
-export function find(from, to, bike = false) { // 방향 벡터 두 개 → 땅 위의 점들
+export function find(from, to, bike = false) { prepare(); // 방향 벡터 두 개 → 땅 위의 점들
   const A = D(from.x, from.y, from.z), B = D(to.x, to.y, to.z), s = nearest(A), e = nearest(B), g = new Float32Array(P.length).fill(1e9), pr = new Int32Array(P.length).fill(-1), heap = [[0, s]], done = new Uint8Array(P.length); g[s] = 0;
   const up = i => { while (i) { const p = i - 1 >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } }, down = () => { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } };
   while (heap.length) { const [, i] = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; down(); } if (done[i]) continue; done[i] = 1; if (i === e) break;
