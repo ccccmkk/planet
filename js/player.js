@@ -1,7 +1,7 @@
 // 주인공 움직임: 걷기, 대시, 내려찍기, 벽 타기, 활강, 헤엄, 바이크, 들기, 조종
 import { Vector3 as V, Quaternion as Q, Matrix4 } from 'three';
 import { R, heightAt, touchTerrain, touchBox, boxesAt, ground, PLACE, removeBox, VENTS, waterAt, surface } from './world.js';
-import { bodies, upright, TYPES, impulse, pointVel, makeBody, snap, glue, splitOff, removeBody, wakeNear, wake } from './physics.js';
+import { bodies, upright, place, TYPES, impulse, pointVel, makeBody, snap, glue, splitOff, removeBody, wakeNear, wake } from './physics.js';
 export const RAD = .5, STEEP = .62;
 const a = new V(), b = new V(), c = new V(), T = new V(), wish = new V(), q = new Q(), m4 = new Matrix4();
 export const pl = {
@@ -156,14 +156,14 @@ export function grab(t, whole = true) {
 }
 export function yawQ() { const x = new V().crossVectors(pl.up, pl.face).normalize(); return new Q().setFromRotationMatrix(m4.makeBasis(x, pl.up, pl.face)); }
 export function spin(axis = 0) { if (!pl.held) return; q.setFromAxisAngle(b.set(axis ? 1 : 0, axis ? 0 : 1, 0), Math.PI / 4 * (axis ? 2 : 1)); pl.hq.premultiply(q); say('spin'); }
-export function drop() { const o = pl.held; if (!o) return; pl.held = null; o.held = false; o.noHit = null; o.v.clampLength(0, 5); wake(o); say('drop'); return o; }
+export function drop() { const o = pl.held; if (!o) return; pl.held = null; o.held = false; o.noHit = null; o.v.clampLength(0, 5); { const u = pl.up, inWall = o.parts.some(s => boxesAt(s.wp).some(B => { a.subVectors(s.wp, B.c).applyQuaternion(B.iq); return Math.abs(a.x) < B.h.x && Math.abs(a.y) < B.h.y && Math.abs(a.z) < B.h.z; })); if (inWall) { o.p.copy(pl.p).addScaledVector(u, 1.4 + o.rad).addScaledVector(pl.face, .2); place(o); } } wake(o); say('drop'); return o; }
 export const tossSpeed = (o, k) => Math.min(19, 60 / o.m + 9) * (.62 + k * .95);
 export function toss(k = .4) { const o = drop(); pl.charge = 0; if (!o) return; const p = tossSpeed(o, k); o.v.copy(pl.aim).multiplyScalar(p).addScaledVector(pl.up, 3.5 + k * 3).add(flat(a.copy(pl.v), pl.up)); o.w.crossVectors(pl.up, pl.aim).multiplyScalar(3); o.thrown = 1; pl.throwT = .35; say('toss', o); }
 export function stick() { const o = pl.held; if (!o) return false; const s = snap(o); if (!s) return false; pl.held = null; o.held = false; const p = s.p.clone(), r = glue(o, s); r.held = false; say('glue', p); return r; }
-function hold(dt, inp) {
+function hold(dt, inp) { // 무엇에 걸려도 안 놓친다. 든 물건은 다른 물건과 벽을 지나간다
   const o = pl.held; if (!o) return; if (!bodies.includes(o)) { pl.held = null; return; }
   dir.copy(pl.face); const pitch = Math.max(-.2, Math.min(1, inp.pitch ?? .2)), d = 1.5 + o.rad * .95; eye.copy(pl.p).addScaledVector(pl.up, .55 + pitch * d * 1.1 + Math.max(0, o.rad - .9) * .35).addScaledVector(dir, d * (1 - pitch * .35)); if (pl.aside) eye.addScaledVector(b.crossVectors(dir, pl.up), 1.1 + o.rad * .5).addScaledVector(pl.up, .5); // 붙일 자리가 보이게 옆으로 비켜 든다
-  a.subVectors(eye, o.p); if (a.length() > 6.5) { drop(); return; } a.multiplyScalar(11).clampLength(0, 16).add(flat(b.copy(pl.v), pl.up)); o.v.lerp(a, 1 - Math.exp(-dt * 16));
+  a.subVectors(eye, o.p); const lag = a.length(); if (lag > 9) { o.p.copy(eye); o.v.set(0, 0, 0); place(o); a.set(0, 0, 0); } a.multiplyScalar(13).clampLength(0, lag > 2.5 ? 40 : 18).add(flat(b.copy(pl.v), pl.up)); o.v.lerp(a, 1 - Math.exp(-dt * 16));
   q.copy(yawQ()).multiply(pl.hq).multiply(new Q().copy(o.q).invert()); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const ang = 2 * Math.acos(Math.min(1, q.w)), s = Math.sqrt(1 - Math.min(1, q.w * q.w)); a.set(q.x, q.y, q.z); if (s > 1e-3) a.divideScalar(s).multiplyScalar(Math.min(9, ang * 11)); else a.set(0, 0, 0); o.w.lerp(a, 1 - Math.exp(-dt * 18));
 }
 export function sit() { let best = null, bd = 3.8; for (const o of bodies) for (const s of o.parts) if (s.t === 'seat' && s.wp.distanceTo(pl.p) < bd) { bd = s.wp.distanceTo(pl.p); best = s; } return best; }

@@ -52,9 +52,12 @@ function squareUp(q) { // 가장 가까운 90도 회전
 export const square = squareUp;
 export function siteAt(o, s, t, u, ax, sg, rq, off) { // o의 부품 s를 t의 부품 u, ax축 sg쪽 면에 붙였을 때의 자리. 겹치면 free가 false
   const h = TYPES[s.t].h, H = TYPES[u.t].h, e = [0, 0, 0], d = [0, 0, 0]; for (let i = 0; i < 3; i++) { a.copy(AX[i]).applyQuaternion(rq); e[0] += Math.abs(a.x) * h[i]; e[1] += Math.abs(a.y) * h[i]; e[2] += Math.abs(a.z) * h[i]; }
-  for (let i = 0; i < 3; i++) if (i === ax) d[i] = sg * (H[i] + e[i] - .01); else if (off) { const m = Math.max(0, H[i] - Math.min(e[i], H[i])); d[i] = Math.max(-m, Math.min(m, Math.round(off[i] / .3) * .3)); if (Math.abs(d[i]) < .16) d[i] = 0; }
-  const r = { t, s, u, p: new V(...d).applyQuaternion(u.wq).add(u.wp), q: u.wq.clone().multiply(rq), free: true }, rel = r.q.clone().multiply(q1.copy(s.wq).invert());
-  for (const x of o.parts) { const p = c.subVectors(x.wp, s.wp).applyQuaternion(rel).add(r.p), q = rel.clone().multiply(x.wq); for (const y of t.parts) { a.subVectors(p, y.wp).applyQuaternion(y.box.iq); q1.copy(y.box.iq).multiply(q); const f = TYPES[x.t].h, G = TYPES[y.t].h; let ex = 0, ey = 0, ez = 0; for (let i = 0; i < 3; i++) { b.copy(AX[i]).applyQuaternion(q1); ex += Math.abs(b.x) * f[i]; ey += Math.abs(b.y) * f[i]; ez += Math.abs(b.z) * f[i]; } if (Math.abs(a.x) < G[0] + ex - .07 && Math.abs(a.y) < G[1] + ey - .07 && Math.abs(a.z) < G[2] + ez - .07) { r.free = false; return r; } } } return r;
+  for (let i = 0; i < 3; i++) if (i === ax) d[i] = sg * (H[i] + e[i] - .01); else if (off) { const m = Math.max(0, H[i] - Math.min(e[i], H[i])); const l = m < .2 ? [0] : m < 1.3 ? [-m, 0, m] : [-m, -m / 2, 0, m / 2, m]; d[i] = l.reduce((x, y) => Math.abs(y - off[i]) < Math.abs(x - off[i]) ? y : x, 0); }
+  const r = { t, s, u, p: new V(...d).applyQuaternion(u.wq).add(u.wp), q: u.wq.clone().multiply(rq), free: true }; r.free = fits(o, s, t, r); return r;
+}
+export function fits(o, s, t, r) { // o를 r 자리에 놓으면 t의 부품과 겹치지 않는가
+  const rel = r.q.clone().multiply(q1.copy(s.wq).invert());
+  for (const x of o.parts) { const p = c.subVectors(x.wp, s.wp).applyQuaternion(rel).add(r.p), q = rel.clone().multiply(x.wq); for (const y of t.parts) { a.subVectors(p, y.wp).applyQuaternion(y.box.iq); q1.copy(y.box.iq).multiply(q); const f = TYPES[x.t].h, G = TYPES[y.t].h; let ex = 0, ey = 0, ez = 0; for (let i = 0; i < 3; i++) { b.copy(AX[i]).applyQuaternion(q1); ex += Math.abs(b.x) * f[i]; ey += Math.abs(b.y) * f[i]; ez += Math.abs(b.z) * f[i]; } if (Math.abs(a.x) < G[0] + ex - .07 && Math.abs(a.y) < G[1] + ey - .07 && Math.abs(a.z) < G[2] + ez - .07) return false; } } return true;
 }
 export function snap(o) { // 가장 가까운 빈 자리 (시험과 키보드용)
   let best = null, bd = 3; for (const t of bodies) if (t !== o && !t.held && t.p.distanceTo(o.p) < t.rad + o.rad + 2) for (const s of o.parts) for (const u of t.parts) { const rq = squareUp(q1.copy(u.wq).invert().multiply(s.wq)); for (let f = 0; f < 6; f++) { const x = siteAt(o, s, t, u, f >> 1, f & 1 ? -1 : 1, rq), d = x.p.distanceTo(s.wp); if (x.free && d < bd) { bd = d; best = x; } } } return best;
@@ -133,8 +136,8 @@ export function step(dt, vents = []) {
     const o = act[i];
     if (!o.sleep) for (const s of o.parts) { const t = TYPES[s.t], low = s.wp.length() - R - t.rad; nearBoxes.clear();
       for (const l of t.pts) { pt.copy(l).applyQuaternion(s.wq).add(s.wp); for (const B of boxesAt(pt)) nearBoxes.add(B); if (low > 62) continue; const d = R + heightAt(pt) - pt.length(); if (d > 0) { normalAt(pt, n); contact(o, null, pt, n, d * Math.max(.2, n.dot(b.copy(pt).normalize())), .75); } }
-      for (const B of nearBoxes) boxBox(o, s.box, t.pts, null, B, corners(B), .6); }
-    for (let j = i + 1; j < all.length; j++) { const u = all[j]; if ((o.sleep && u.sleep) || o.noHit === u || u.noHit === o || o.p.distanceTo(u.p) > o.rad + u.rad) continue; const k0 = cons.length;
+      if (o.held !== true) for (const B of nearBoxes) boxBox(o, s.box, t.pts, null, B, corners(B), .6); }
+    for (let j = i + 1; j < all.length; j++) { const u = all[j]; if ((o.sleep && u.sleep) || o.held === true || u.held === true || o.noHit === u || u.noHit === o || o.p.distanceTo(u.p) > o.rad + u.rad) continue; const k0 = cons.length;
       for (const s of o.parts) for (const w of u.parts) if (s.wp.distanceTo(w.wp) < s.box.rad + w.box.rad) boxBox(o, s.box, TYPES[s.t].pts, u, w.box, TYPES[w.t].pts, .6);
       if (cons.length > k0) { if (o.sleep && (u.v.lengthSq() > .3 || u.held)) wake(o); if (u.sleep && (o.v.lengthSq() > .3 || o.held)) wake(u); } }
   }
