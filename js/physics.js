@@ -1,6 +1,6 @@
 // 물건 물리. 물건 하나는 상자 여러 개(parts)를 붙인 덩어리(body)다.
 import { Vector3 as V, Quaternion as Q, Matrix3, Matrix4 } from 'three';
-import { R, heightAt, normalAt, boxesAt, waterAt } from './world.js';
+import { R, cfg, heightAt, normalAt, boxesAt, waterAt, grav, spaceAt } from './world.js';
 export const GRAV = 20;
 export const TYPES = { // 반쪽 크기, 무게, 물에 뜨는 힘(무게의 배수)
   crate: { h: [.6, .6, .6], m: 4, f: 2.2, name: '상자' }, log: { h: [.38, .38, 1.7], m: 6, f: 2.4, name: '통나무' }, plank: { h: [.95, .13, 1.5], m: 3, f: 3.4, name: '판자' },
@@ -115,21 +115,22 @@ export function step(dt, vents = []) {
     if (tune.eyes.length && !(o.on > 0) && !o.held && !o.rider) { // 아무도 안 보는 먼 물건은 멈춰 두었다가 가까이 가면 이어서 움직인다
       let d = 1e9; for (const e of tune.eyes) d = Math.min(d, e.distanceTo(o.p)); if (d > tune.far) { if (!o.sleep) { o.sleep = true; o.froze = true; } continue; } if (o.froze) { o.froze = false; wake(o); } }
     if (o.on > 0) { o.on = Math.max(0, o.on - dt); wake(o); } if (o.held) wake(o); if (o.sleep) continue;
-    up.copy(o.p).normalize(); const alt = o.p.length() - R, thin = Math.max(0, 1 - Math.max(0, alt - 78) / 22); F.set(0, 0, 0); a.set(0, 0, 0); let wet = 0;
+    up.copy(o.p).normalize(); const alt = o.p.length() - R, gk = GRAV * grav(o.p), sp = spaceAt(o.p), thin = cfg.air ? Math.max(0, 1 - Math.max(0, alt - R * .39) / (R * .11)) : 0; // 풍선은 공기가 있어야 뜨고, 로켓은 우주에서도 민다
+    F.set(0, 0, 0); a.set(0, 0, 0); let wet = 0;
     if (o.held === 'net') { o.touch = 0; continue; } // 다른 사람이 움직이는 중: net.js가 자리를 맞춘다
-    if (!o.held) F.addScaledVector(up, -GRAV * o.m);
+    if (!o.held) F.addScaledVector(up, -gk * o.m);
     for (const s of o.parts) {
       const t = TYPES[s.t]; ra.subVectors(s.wp, o.p);
       if (alt < 4) { const z = t.h[2] > 1 ? t.h[2] * .72 : 0; for (const k of z ? [-1, 1] : [0]) { // 긴 물건은 앞뒤를 따로 띄워야 물 위에서 바로 선다
-        pt.set(0, 0, k * z).applyQuaternion(s.wq).add(s.wp); const f = Math.max(0, Math.min(1, (waterAt(pt) - pt.length()) / (z ? .7 : t.rad * .9) + .5)) * (z ? .5 : 1); if (!f) continue; wet += t.m * f; b.copy(up).multiplyScalar(Math.min(t.f, 12) * f * t.m * GRAV); F.add(b); rb.subVectors(pt, o.p); a.add(c.crossVectors(rb, b)); } }
-      if (t.lift) { b.copy(up).multiplyScalar(o.on > 0 ? t.lift * thin : Math.min(t.lift * .3, .9 * GRAV * o.m * t.lift / o.lift) * (o.held ? 0 : 1)); F.add(b); a.add(c.crossVectors(ra, b)); }
-      if (t.thrust && o.on > 0) { b.set(0, 0, 1).applyQuaternion(s.wq).multiplyScalar(t.thrust * thin); F.add(b); a.add(c.crossVectors(ra, b)); }
+        pt.set(0, 0, k * z).applyQuaternion(s.wq).add(s.wp); const f = Math.max(0, Math.min(1, (waterAt(pt) - pt.length()) / (z ? .7 : t.rad * .9) + .5)) * (z ? .5 : 1); if (!f) continue; wet += t.m * f; b.copy(up).multiplyScalar(Math.min(t.f, 12) * f * t.m * gk); F.add(b); rb.subVectors(pt, o.p); a.add(c.crossVectors(rb, b)); } }
+      if (t.lift) { b.copy(up).multiplyScalar(o.on > 0 ? t.lift * thin : Math.min(t.lift * .3, .9 * gk * o.m * t.lift / o.lift) * (o.held ? 0 : 1)); F.add(b); a.add(c.crossVectors(ra, b)); }
+      if (t.thrust && o.on > 0) { b.set(0, 0, 1).applyQuaternion(s.wq).multiplyScalar(t.thrust); F.add(b); a.add(c.crossVectors(ra, b)); }
     }
     for (const e of vents) if (alt < e.h + 6) { b.copy(e.dir).multiplyScalar(o.p.dot(e.dir)); if (o.p.dot(e.dir) > 0 && b.distanceTo(o.p) < e.r + .5) F.addScaledVector(up, o.m * GRAV * (o.m < 8 ? 1.7 : .7)); }
     o.wet = wet / o.m; o.v.addScaledVector(F, dt / o.m); o.w.addScaledVector(a.applyMatrix3(o.wi), dt);
     const fly = o.lift || o.on > 0, dl = Math.exp(-dt * (.08 + o.wet * 1.1 + (o.lift ? .35 : 0) + (o.on > 0 ? .3 : 0))), dw = Math.exp(-dt * (.5 + o.wet * 2.5 + (fly ? 1.8 : 0) + (o.rider ? 2 : 0))); o.v.multiplyScalar(dl); o.w.multiplyScalar(dw);
-    if (fly || o.rider) { b.copy(o.seat ? AX[1] : AX[1]); if (o.seat) { b.applyQuaternion(o.seat.wq); o.w.addScaledVector(c.crossVectors(b, up), dt * (o.rider ? b.dot(up) < .35 ? 17 : 5 : 2)); } }
-    if (o.v.lengthSq() > 1600) o.v.setLength(40); if (o.w.lengthSq() > 144) o.w.setLength(12);
+    if (fly || o.rider) { b.copy(o.seat ? AX[1] : AX[1]); if (o.seat) { b.applyQuaternion(o.seat.wq); o.w.addScaledVector(c.crossVectors(b, up), dt * (cfg.air ? 1 - sp : alt < 20 ? 1 : .1) * (o.rider ? b.dot(up) < .35 ? 17 : 5 : 2)); } }
+    const vm = 40 + (alt > R * .5 ? 45 : 0); if (o.v.lengthSq() > vm * vm) o.v.setLength(vm); if (o.w.lengthSq() > 144) o.w.setLength(12);
   }
   const act = [], rest = []; for (const o of bodies) (o.sleep ? rest : act).push(o); const all = act.concat(rest); // 깨어 있는 것만 상대를 찾는다
   for (let i = 0; i < act.length; i++) { // 충돌 찾기

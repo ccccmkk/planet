@@ -2,11 +2,12 @@
 import { Vector3 as V } from 'three';
 import { R, heightAt, normalAt, boxes, ground, D } from './world.js';
 const P = [], cost = []; let NB = null, H;
-export function prepare() { // 처음 쓸 때 한 번. 점 4만 개
+export function reset() { NB = null; P.length = cost.length = 0; stopRoute(); } // 별이 바뀌면 다시 깐다
+export function prepare() { // 처음 쓸 때 한 번. 큰 별은 점 4만 개, 작은 별은 만 개
   if (NB) return;
   const g = (1 + Math.sqrt(5)) / 2; for (const v of [[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]]) P.push(new V(...v).normalize());
   let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-  for (let k = 0; k < 6; k++) { const m = new Map(), mid = (a, b) => { const q = a < b ? a * 65536 + b : b * 65536 + a; if (!m.has(q)) { m.set(q, P.length); P.push(P[a].clone().add(P[b]).normalize()); } return m.get(q); }; F = F.flatMap(([a, b, c]) => { const x = mid(a, b), y = mid(b, c), z = mid(c, a); return [[a, x, z], [b, y, x], [c, z, y], [x, y, z]]; }); }
+  for (let k = 0; k < (R < 100 ? 5 : 6); k++) { const m = new Map(), mid = (a, b) => { const q = a < b ? a * 65536 + b : b * 65536 + a; if (!m.has(q)) { m.set(q, P.length); P.push(P[a].clone().add(P[b]).normalize()); } return m.get(q); }; F = F.flatMap(([a, b, c]) => { const x = mid(a, b), y = mid(b, c), z = mid(c, a); return [[a, x, z], [b, y, x], [c, z, y], [x, y, z]]; }); }
   NB = Array.from(P, () => []); for (const [a, b, c] of F) { NB[a].push(b); NB[b].push(c); NB[c].push(a); } // 삼각형 방향이 같아서 이웃이 겹치지 않는다
   H = P.map(p => heightAt(p)); const n = new V(), bl = boxes.filter(b => b.kind === 'block' && b.c.length() - b.rad < R + 60), q = new V(); const bh = new Map(); for (const b of bl) { const k = [b.c.x, b.c.y, b.c.z].map(v => Math.round(v / 24)); for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) { const q = [k[0] + x, k[1] + y, k[2] + z].join(); bh.has(q) ? bh.get(q).push(b) : bh.set(q, [b]); } }
   P.forEach((p, i) => { normalAt(p, n); q.copy(p).multiplyScalar(R + H[i] + 1); cost[i] = (H[i] < -.5 ? 2.1 : 1) + (n.dot(p) < .8 ? 2.2 : 0) + ((bh.get([q.x, q.y, q.z].map(v => Math.round(v / 24)).join()) || []).some(b => b.c.distanceTo(q) < b.rad * .8 + 1) ? 5 : 0); });
