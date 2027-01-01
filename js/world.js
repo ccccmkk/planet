@@ -165,7 +165,7 @@ function* populate() {
   const herds = pid !== 'home' ? [near(PLACE.spawn, 9, -9)] : [near(PLACE.spawn, 9, -9), near(PLACE.town, 5, 25), near(PLACE.forest, 14, 12), near(PLACE.blossom, 4, 9), near(PLACE.blossom, -16, -9), near(PLACE.snow, 34, -12), near(PLACE.giant, 9, -9), near(PLACE.tower, 9, -9), D(-.3, .8, .55), D(.75, .5, .3)]; for (let t = 0; t < 200 && herds.length < cfg.herds; t++) { const d = rd(); if (heightAt(d) > 1.5 && [0, 1, 6, 9, 11, 12, 14, 15].includes(biomeAt(d)) && herds.every(x => ang(x, d) > R * .3)) herds.push(d); }
   for (const c of herds) for (let i = 0; i < 4; i++) { const d = near(c, (r() - .5) * 6, (r() - .5) * 6); if (heightAt(d) > .4) put('mong', d, .5); }
   for (let t = 0; t < 4000 && PROPS.length < cfg.props; t++) { const d = rd(), h = heightAt(d); normalAt(d, n); if (h < .6 || n.dot(d) < .93 || !free(d) || crowd(d.clone().multiplyScalar(R), 2)) continue; put(pick(['rock', 'rock', 'rock', 'log', 'crate', 'plank', 'rock']), d); }
-  if (VL) TW.village();
+  if (VL) { TW.village(); for (const k of TW.CITIES) { TW.city(k); yield; } }
   // 퍼즐 돌판: 나무와 장식이 자란 뒤에 그 자리를 비우고 깐다. 나무 번호는 그대로라 예전 저장과 맞는다
   for (const t of TRIALS) if (t.pl === pid) {
     const d = near(PLACE[t.at[0]], t.at[1], t.at[2]), q = frame(d), c = new V(); let h = -9; for (let x = -7; x < 8; x += 1.4) for (let z = -7; z < 8; z += 1.4) h = Math.max(h, heightAt(near(d, x, z))); h = Math.max(h, .2) + .35; const g = t.kind === 'ring' ? 2.6 : DAIS, o = d.clone().multiplyScalar(R + h), W = pid === 'home' ? ['#d9ccb0', '#b9a98a'] : cfg.sea === 'none' ? ['#d5d8e6', '#8f94b0'] : cfg.sea === 'lava' ? ['#54424f', '#8a4a40'] : cfg.sea === 'goo' ? ['#cdb6ea', '#7a5fae'] : ['#f0e4c8', '#7fb8b4'];
@@ -173,6 +173,13 @@ function* populate() {
     build(d, 0, h, [[0, -2.2, 0, g, 2.2, g, W[0], 0, 0, 1], [0, -2.6, 0, g + .8, 2.3, g + .8, W[1], 0, 0, 1], ...(g > 4 ? [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => [x * (g - .5), .7, z * (g - .5), .4, .8, .4, W[1], 0, 0, 1]) : [])]);
     if (t.kind === 'beam') for (const [x, z] of t.wall) build(d, 0, h, [[x * GAP, .8, z * GAP, .6, .9, .6, W[1], 0, 0, 1]]); SITES.push({ ...t, d, q, iq: q.clone().invert(), o });
   }
+}
+// 도시 자리: 나무와 물건을 다 놓은 뒤에 땅을 고르고 그 자리를 비운다. 번호는 그대로라 예전 저장과 맞는다
+export function level(dir, rad, inn, f, bio) { // f(방향, 예전 높이): 새 높이. inn(방향): 건물이 선 자리인지
+  const cs = Math.cos(rad / R), d = new V(), old = p => heightAt(d.copy(p).normalize()), st = STARS.filter(s => ang(d.copy(s).normalize(), dir) < rad && s.length() - R - old(s) < 3), tr = TREES.filter(T => T.dir.dot(dir) > cs), pr = PROPS.filter(p => d.copy(p.p).normalize().dot(dir) > cs);
+  for (let k = 0; k < 6; k++) { const P = POS[k], H = HGT[k], B = BIO[k]; for (let i = 0, j = 0; i < H.length; i++, j += 3) { const l = R + H[i]; if ((P[j] * dir.x + P[j + 1] * dir.y + P[j + 2] * dir.z) / l < cs) continue; d.set(P[j] / l, P[j + 1] / l, P[j + 2] / l); const h = f(d, H[i]); H[i] = h; P[j] = d.x * (R + h); P[j + 1] = d.y * (R + h); P[j + 2] = d.z * (R + h); if (bio && ang(d, dir) < rad - 7) B[i] = bio; } }
+  for (const s of st) s.copy(ground(s.clone(), 1.2)); for (const T of tr) if (!T.gone && (inn(T.dir) || Math.abs(heightAt(T.dir) - T.h) > .12)) { T.gone = T.off = true; removeBox(T.box); } for (let i = DECO.length; i--;) { const o = DECO[i]; if (o.dir.dot(dir) > cs && (inn(o.dir) || Math.abs(heightAt(o.dir) - o.h) > .12)) DECO.splice(i, 1); } for (const b of boxes.filter(b => b.kind === 'deco' && d.copy(b.c).normalize().dot(dir) > cs)) { d.copy(b.c).normalize(); if (!DECO.some(o => o.dir.dot(d) > .999999)) removeBox(b); }
+  for (const p of pr) { d.copy(p.p).normalize(); let w = d.clone(); if (inn(d)) { const x = new V().subVectors(d, dir), l = x.length() || 1; for (let q = 34; q < 46 && inn(w); q++) w = dir.clone().addScaledVector(x, q / R / l).normalize(); } p.p.copy(ground(w, .8)); }
 }
 const boxesNear = (o, r) => boxes.filter(b => b.c.distanceTo(o) < r + b.rad);
 // ── 다른 행성의 명소 ──
