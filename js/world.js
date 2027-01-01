@@ -102,10 +102,10 @@ export function frame(dir, yaw = 0) { // 땅에 서 있는 좌표계: y가 하�
 export function near(dir, x, z) { const q = frame(dir); return dir.clone().multiplyScalar(R).add(new V(x, 0, z).applyQuaternion(q)).normalize(); }
 export const ground = (dir, up = 0) => dir.clone().normalize().multiplyScalar(R + heightAt(dir) + up);
 const build = (dir, yaw, base, list) => { const q = frame(dir, yaw), o = dir.clone().multiplyScalar(R + base); for (const [x, y, z, hx, hy, hz, col, ry = 0, rx = 0, nowin = 0] of list) addBox(mkBox(new V(x, y, z).applyQuaternion(q).add(o), q.clone().multiply(new Q().setFromAxisAngle(new V(0, 1, 0), ry)).multiply(new Q().setFromAxisAngle(new V(1, 0, 0), rx)), new V(hx, hy, hz), { col, kind: 'block', nowin })); };
-export const TREES = [], STARS = [], VENTS = [], PROPS = [], ISLES = [], DECO = [], MILLS = [], VIEWS = [], SITES = [];
+export const TREES = [], STARS = [], VENTS = [], PROPS = [], ISLES = [], DECO = [], MILLS = [], VIEWS = [], SITES = [], DOORS = [];
 function* populate() {
   const VL = PLACE.village, heightAt = d => VL && ang(d, VL) < 33.4 ? -9 : rawHeight(d); TW.reset(); // 마을 섬은 나중에 솟았다. 여기서는 바다로 쳐야 나무와 물건 번호가 예전 저장과 맞는다
-  for (const l of [TREES, STARS, VENTS, PROPS, ISLES, DECO, MILLS, VIEWS, SITES, boxes]) l.length = 0; grid.clear(); TREES.big = null;
+  for (const l of [TREES, STARS, VENTS, PROPS, ISLES, DECO, MILLS, VIEWS, SITES, DOORS, boxes]) l.length = 0; grid.clear(); TREES.big = null;
   const r = rng(pid === 'home' ? 20261230 : hash(R, N, 3) * 1e9 | 0), rd = () => D(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1), n = new V(), pick = l => l[r() * l.length | 0], star = (d, up = 1.2) => STARS.push(ground(d, up)), view = (name, d, h) => VIEWS.push({ id: name, dir: d.clone(), p: d.clone().multiplyScalar(R + h) });
   if (pid === 'home') {
   // 등대탑: 층마다 턱이 있어 쉬어 가며 오른다. 어디서든 보이게 높다
@@ -126,10 +126,11 @@ function* populate() {
   // 하늘 계단: 섬에서 섬으로 뛰고 활강하며 오른다. 꼭대기는 구름 위 정원
   for (let i = 0; i < 9; i++) { const a = i * .95, rr = i === 8 ? 0 : 15; isle(near(PLACE.sky, Math.cos(a) * rr, Math.sin(a) * rr), 12 + i * 6, i === 8 ? 8 : 2.4 + (i % 2) * .7, i === 8 || i === 4); } view('sky', near(PLACE.sky, 5, 3), 12 + 48 + .5); yield;
   // 마을: 광장, 우물, 집 열두 채, 풍차
+  const door = (k, d, yaw, z, i) => { const q = frame(d, yaw); DOORS.push({ k, i, q, p: new V(0, .5, z).applyQuaternion(q).add(d.clone().multiplyScalar(R + heightAt(d))) }); };
   const WL = ['#f3e3c0', '#f0cfa0', '#e8d9c8', '#f6ead0'], RF = ['#c9553f', '#4f7f94', '#d98a3a', '#7a9a4a', '#b0506a'], TN = PLACE.town, th = heightAt(TN);
   build(TN, 0, th, [[0, -.6, 0, 1.6, 1.2, 1.6, '#b9b4ae', 0, 0, 1], [0, 1.4, 0, .2, 1, .2, '#8a5344', 0, 0, 1], [0, 2.6, 0, 1.5, .16, 1.5, RF[0], .78]]);
-  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + .2, rr = i % 2 ? 17 : 11.5, d = near(TN, Math.cos(a) * rr, Math.sin(a) * rr), hx = 1.9 + r() * .8, hz = 1.8 + r() * .7, hy = i % 3 ? 1.7 : 3, rf = RF[i % 5], sl = hz * .62 + .35; build(d, -a - 1.57, heightAt(d), [[0, hy - .5, 0, hx, hy + .4, hz, pick(WL)], [0, hy * 2 + .3, -sl * .92, hx + .35, .16, sl * 1.2, rf, 0, -.62], [0, hy * 2 + .3, sl * .92, hx + .35, .16, sl * 1.2, rf, 0, .62], [0, .75, hz + .06, .5, .95, .1, '#7a4a40', 0, 0, 1], [hx * .5, hy * 2 + 1.3, 0, .3, .9, .3, '#8a5a50', 0, 0, 1]]); }
-  for (const [x, z] of [[27, 6], [-24, 16]]) { const d = near(TN, x, z); build(d, .5, heightAt(d), [[0, 3.4, 0, 2.3, 4.2, 2.3, '#f3e3c0', 0], [0, 7.9, 0, 2.7, .3, 2.7, '#8a5344', 0], [0, 8.9, 0, 1.8, .9, 1.8, RF[0], .3, 0, 1]]); MILLS.push({ d, h: heightAt(d) + 6.6, yaw: .5, z: 2.9 }); } star(TN, 3.6);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + .2, rr = i % 2 ? 17 : 11.5, d = near(TN, Math.cos(a) * rr, Math.sin(a) * rr), hx = 1.9 + r() * .8, hz = 1.8 + r() * .7, hy = i % 3 ? 1.7 : 3, rf = RF[i % 5], sl = hz * .62 + .35; build(d, -a - 1.57, heightAt(d), [[0, hy - .5, 0, hx, hy + .4, hz, pick(WL)], [0, hy * 2 + .3, -sl * .92, hx + .35, .16, sl * 1.2, rf, 0, -.62], [0, hy * 2 + .3, sl * .92, hx + .35, .16, sl * 1.2, rf, 0, .62], [0, .75, hz + .06, .5, .95, .1, '#7a4a40', 0, 0, 1], [hx * .5, hy * 2 + 1.3, 0, .3, .9, .3, '#8a5a50', 0, 0, 1]]); door('old', d, -a - 1.57, hz + .7, i); }
+  for (const [x, z] of [[27, 6], [-24, 16]]) { const d = near(TN, x, z); build(d, .5, heightAt(d), [[0, 3.4, 0, 2.3, 4.2, 2.3, '#f3e3c0', 0], [0, 7.9, 0, 2.7, .3, 2.7, '#8a5344', 0], [0, 8.9, 0, 1.8, .9, 1.8, RF[0], .3, 0, 1]]); MILLS.push({ d, h: heightAt(d) + 6.6, yaw: .5, z: 2.9 }); door('mill', d, .5, 3, x); build(d, .5, heightAt(d), [[0, .75, 2.33, .6, 1.05, .1, '#7a4a40', 0, 0, 1]]); } star(TN, 3.6);
   // 사막 피라미드 셋과 기둥 길
   const SD = ['#e8c07a', '#d8a860']; for (const [x, z, t] of [[0, 0, 11], [31, 12, 6], [-24, 22, 5]]) { const d = near(PLACE.desert, x, z), l = []; for (let i = 0; i < t; i++) l.push([0, i * 1.7 - .6, 0, (t - i) * 1.55 + .5, .95, (t - i) * 1.55 + .5, SD[i % 2], 0, 0, 1]); l.push([0, t * 1.7 + .3, 0, .7, .7, .7, '#ffd84a', .78, 0, 1]); if (t === 11) view('desert', near(d, 1.5, 0), heightAt(d) + 11 * 1.7 - .6 - .75); build(d, .35, heightAt(d), l); STARS.push(d.clone().multiplyScalar(R + heightAt(d) + t * 1.7 + 2)); }
   for (let i = 0; i < 12; i++) { const d = near(PLACE.desert, (i % 2 ? 5 : -5) + 4, -22 - (i >> 1) * 6), h = 2.4 + r() * 1.6; build(d, 0, heightAt(d), [[0, h - .8, 0, .7, h, .7, SD[i % 2]], [0, h * 2 - .6, 0, 1, .3, 1, SD[1]]]); }

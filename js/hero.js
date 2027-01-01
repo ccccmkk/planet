@@ -47,7 +47,7 @@ export function makeHero(ci = 0) {
   for (let i = 0; i < 5; i++) { const g = G(); for (const m of src) { const x = new T.Mesh(m.geometry, gm); x.matrixAutoUpdate = false; g.add(x); } g.visible = false; g.l = 0; scene.add(g); ghosts.push(g); }
   let ph = 0, sq = 0, vs = 0, blink = 2, tilt = 0, roll = 0, av = new T.Vector2(), aw = new T.Vector2(), last = new V(0, 0, 1), gt = 0, wave = 0, spin = 0; const q = new T.Quaternion(), m4 = new T.Matrix4(), a = new V(), b = new V(), c = new V(), up = new V();
   const to = (o, x, y, z, k) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
-  const H = { root, bk, foot: 0, kick: v => { vs += v; }, hello: () => { wave = 1.5; }, remove() { root.removeFromParent(); scarf.removeFromParent(); bk.g.removeFromParent(); ghosts.forEach(g => g.removeFromParent()); },
+  const H = { root, bk, foot: 0, indoor() { for (const o of [root, scarf, ...ghosts]) o.traverse(x => x.layers.enable(1)); }, kick: v => { vs += v; }, hello: () => { wave = 1.5; }, remove() { root.removeFromParent(); scarf.removeFromParent(); bk.g.removeFromParent(); ghosts.forEach(g => g.removeFromParent()); },
     animate(dt, pos, pl) {
       up.copy(pl.up); root.visible = scarf.visible = pl.st !== 'ship'; const st = pl.st === 'dive' ? 'swim' : pl.st, k = 1 - Math.exp(-dt * 16); a.copy(pl.v).addScaledVector(up, -pl.v.dot(up)); const sp0 = st === 'ground' && pl.on ? pl.moving * 7 : a.length(), run = Math.min(1, sp0 / 8), vy = pl.v.dot(up), t = performance.now() / 1000; H.foot = 0;
       if (st === 'bike') bk.set(dt, pos, pl.n, pl.face, pl); else bk.g.visible = false;

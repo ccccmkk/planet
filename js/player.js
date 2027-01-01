@@ -54,9 +54,9 @@ export function pound() { // 내려찍기: 잠깐 멈췄다가(예비 동작) �
 }
 function walk(dt, inp) {
   const u = pl.up, G = pl.st === 'ground', gl = pl.st === 'glide'; let vy = pl.v.dot(u); const h = c.copy(pl.v).addScaledVector(u, -vy), base = T.set(0, 0, 0); if (G && pl.on) pointVel(pl.on, pl.p, base); const lift = base.dot(u), bh = flat(base.clone(), u);
-  const depth = (pl.p.length() < R + 3 ? waterAt(pl.p) : R) - (pl.p.length() - .1), wet = depth > 0 && heightAt(pl.p) < -.55, hotL = wet && cfg.sea === 'lava', swim = wet && !hotL; if (hotL) { vy = pl.pound ? 21 : 15; pl.st = 'air'; pl.pound = 0; pl.airDash = false; pl.air = 0; pl.cut = false; pl.p.setLength(R + .3); say('burn'); } if (swim && pl.st !== 'swim') { if (vy < -3) say('splash', -vy); pl.st = 'swim'; pl.pound = 0; pl.airDash = false; if (vy < -17 && heightAt(pl.p) < -2.4) { pl.st = 'dive'; pl.dashT = 0; pl.v.copy(h).multiplyScalar(.5).addScaledVector(u, vy * .55); return; } }
+  const depth = pl.room ? -9 : (pl.p.length() < R + 3 ? waterAt(pl.p) : R) - (pl.p.length() - .1), wet = depth > 0 && heightAt(pl.p) < -.55, hotL = wet && cfg.sea === 'lava', swim = wet && !hotL; if (hotL) { vy = pl.pound ? 21 : 15; pl.st = 'air'; pl.pound = 0; pl.airDash = false; pl.air = 0; pl.cut = false; pl.p.setLength(R + .3); say('burn'); } if (swim && pl.st !== 'swim') { if (vy < -3) say('splash', -vy); pl.st = 'swim'; pl.pound = 0; pl.airDash = false; if (vy < -17 && heightAt(pl.p) < -2.4) { pl.st = 'dive'; pl.dashT = 0; pl.v.copy(h).multiplyScalar(.5).addScaledVector(u, vy * .55); return; } }
   if (pl.st === 'swim' && !swim && depth < -.25) pl.st = 'air';
-  const sf = G ? pl.surf = pl.on ? 'wood' : surface(pl.p) : pl.surf;
+  const sf = G ? pl.surf = pl.on || pl.room ? 'wood' : surface(pl.p) : pl.surf;
   // 땅에서는 바로 서고 바로 꺾는다. 눈은 미끄럽고, 대시로 붙은 속도는 천천히 준다
   const top = pl.st === 'swim' ? 5.4 : gl ? 13 : pl.held ? 6.2 : sf === 'sand' && G ? 8 : 9; h.sub(bh); const acc = G ? (sf === 'snow' ? 15 : h.length() > top + .4 ? 24 : 70) : gl ? 13 : pl.st === 'swim' ? 16 : 28;
   if (pl.dashT > 0) { pl.dashT -= dt; h.copy(pl.face).multiplyScalar(pl.dashV); if (!G) vy = gl ? -3 : 1.2; if (pl.dashT <= 0) h.multiplyScalar(gl ? .85 : G ? .72 : .62); h.add(bh); }
@@ -70,7 +70,7 @@ function walk(dt, inp) {
   else if (pl.pound) { if (pl.pound < 1) { pl.pound -= dt; vy = 2.2; h.multiplyScalar(.8); if (pl.pound <= 0) { pl.pound = 1; vy = -30; say('dive'); } } else vy = -34; }
   else if (pl.dashT <= 0 || G) {
     vy -= (gl ? 9 : Math.abs(vy) < 1.6 && inp.held ? 11 : vy < 0 ? 27 : 24) * dt * Math.max(.12, grav(pl.p)); vy = Math.max(vy, gl ? -2.3 : -34); if (pl.cut && vy > 0 && !inp.held) { vy *= .5; pl.cut = false; }
-    for (const w of VENTS) { const al = pl.p.length() - R; if (al < w.h + 5 && pl.p.dot(w.dir) > 0 && a.copy(w.dir).multiplyScalar(pl.p.dot(w.dir)).distanceTo(pl.p) < w.r + (gl ? .8 : 0)) { vy = Math.min(vy + (gl ? 42 : 26) * dt * Math.max(0, 1 - Math.max(0, al - w.h) / 5), gl ? 12 : 8); pl.airDash = false; } }
+    if (!pl.room) for (const w of VENTS) { const al = pl.p.length() - R; if (al < w.h + 5 && pl.p.dot(w.dir) > 0 && a.copy(w.dir).multiplyScalar(pl.p.dot(w.dir)).distanceTo(pl.p) < w.r + (gl ? .8 : 0)) { vy = Math.min(vy + (gl ? 42 : 26) * dt * Math.max(0, 1 - Math.max(0, al - w.h) / 5), gl ? 12 : 8); pl.airDash = false; } }
   }
   if (pl.buf > 0 && pl.st !== 'swim' && !pl.pound) {
     if (pl.coy > 0) { const sup = pl.superT > 0; vy = (sup ? 15.5 : 9.6) + Math.max(0, lift) * .6; pl.buf = 0; pl.coy = 0; pl.superT = 0; pl.cut = !sup; pl.st = 'air'; pl.air = 0; pl.on = null; pl.dashT = 0; say(sup ? 'super' : 'jump'); }
