@@ -1,4 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Vector3 as V } from 'three';
+let sd = 20270101; Math.random = () => { sd = sd + 0x6D2B79F5 | 0; let t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; // 늘 같은 우연
 globalThis.localStorage ||= { getItem: () => null, setItem() {} };
 const W = await import('../js/world.js'), TW = await import('../js/town.js'), H = await import('../js/player.js'), LF = await import('../js/life.js'), F = await import('../js/folkdata.js'), RM = await import('../js/rooms.js'), P = await import('../js/physics.js');
 const { pl } = H, { R, PLACE, near, heightAt, ang } = W, DT = 1 / 60, still = { x: 0, y: 0, jump: false, held: false, fwd: new V(0, 0, 1), right: new V(1, 0, 0), pitch: 0 }; LF.settleFolk();
