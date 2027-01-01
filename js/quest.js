@@ -16,7 +16,7 @@ export const crash = () => near(PLACE.spawn, -5.5, -5), hasShip = () => Q.step >
 export function goal() {
   const me = pl.p, close = l => l.sort((x, y) => x.p.distanceTo(me) - y.p.distanceTo(me))[0], site = id => { const s = SITES.find(s => s.id === id); return s && { p: s.o, name: s.name }; }, home = { to: 'home', name: PLANETS.home.name };
   if (Q.step < 3 || Q.step === 5) if (pid !== 'home') return { t: Q.step === 5 ? '고향별로 돌아가기' : '고향별에서 할 일이 있어', ...home };
-  if (Q.step === 0) { const l = VIEWS.filter(v => !Q.views.has('home:' + v.id)), v = l.find(v => v.id === 'tower' && v.p.distanceTo(me) < 220) || close(l); return { t: '전망대에 올라 동기화하기', p: v?.p, name: v ? NAMES[v.id] : '' }; }
+  if (Q.step === 0) { const l = VIEWS.filter(v => !Q.views.has('home:' + v.id)), v = l.find(v => v.id === 'village' && v.p.distanceTo(me) < 150) || close(l); return { t: '전망대에 올라 동기화하기', p: v?.p, name: v ? NAMES[v.id] : '' }; }
   if (Q.step === 1) { const n = count(PARTS), v = close(PARTS.filter(x => !Q.done.has(x)).map(site)); return { t: `우주선 부품 찾기 ${n}/3`, ...v }; }
   if (Q.step === 2) return { t: '추락한 우주선에 부품 끼우기', p: ground(crash(), 1), name: '우주선' };
   if (Q.step === 3) return pl.st === 'ship' ? { t: '하늘로 계속 올라가 대기권 넘기', name: '' } : { t: '우주선에 타서 이륙하기', p: ship.on === pid ? ship.at : null, name: '우주선' };

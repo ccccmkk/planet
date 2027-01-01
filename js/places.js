@@ -18,12 +18,12 @@ export const ang = (a, b) => Math.acos(clamp(a.dot(b), -1, 1)) * R; // 지표면
 // 9 달 먼지 10 달 어두운 바다 11 산호섬 12 재 13 붉은 유리 14 버섯 숲 15 버섯 들
 export const PLACE = {}, NAMES = {}, REGION = {}, MESA = [];
 export const PLANETS = {
-  home: { name: '고향별', R: 200, N: 224, g: 1, sea: 'water', wave: 1, air: 1, rain: 1, birds: 1, clouds: 120, at: [0, 0, 0], sky: ['#1c2a66', '#3385b8', '#f2dba8'], rim: '#9fd8ff', trees: 1750, deco: 620, props: 215, herds: 15, vents: 34, stars: 42,
-    place: {
+  home: { name: '고향별', R: 200, N: 224, g: 1, sea: 'water', wave: 1, air: 1, rain: 1, birds: 1, clouds: 120, at: [0, 0, 0], sky: ['#1c2a66', '#4f86b8', '#c3d8e6'], rim: '#9fd8ff', trees: 1750, deco: 620, props: 215, herds: 15, vents: 34, stars: 42,
+    place: { village: D(.47198, .88135, -.02151),
   spawn: D(0, 1, .12), tower: D(.5, .8, -.42), volcano: D(-.75, -.35, -.6), forest: D(-.72, .62, .3), canyon: D(.55, .15, .85), snow: D(.45, -.85, -.2), ruins: D(.95, -.1, -.3), beach: D(-.3, .25, .95),
   town: D(.27, .93, .22), desert: D(.15, -.5, .85), blossom: D(-.28, .72, -.65), swamp: D(-.97, .12, .22), crystal: D(.12, -.32, -.95), giant: D(-.62, -.55, .56), wreck: D(.8, .55, .28), sky: D(.12, .8, .58),
 },
-    names: { spawn: '시작점', tower: '등대탑', volcano: '화산', forest: '가을 숲', canyon: '협곡', snow: '설산', ruins: '유적', beach: '해변', town: '마을', desert: '사막', blossom: '벚꽃 언덕', swamp: '늪', crystal: '수정 고원', giant: '큰 나무', wreck: '난파선', sky: '하늘 계단' },
+    names: { village: '등불 마을', spawn: '시작점', tower: '등대탑', volcano: '화산', forest: '가을 숲', canyon: '협곡', snow: '설산', ruins: '유적', beach: '해변', town: '마을', desert: '사막', blossom: '벚꽃 언덕', swamp: '늪', crystal: '수정 고원', giant: '큰 나무', wreck: '난파선', sky: '하늘 계단' },
     region: { forest: [66, 1], canyon: [58, 2], snow: [70, 3], volcano: [62, 4], desert: [68, 5], blossom: [52, 6], swamp: [50, 7], crystal: [46, 8], ruins: [24, 0], tower: [26, 0], town: [27, 0], giant: [26, 0], sky: [20, 0], beach: [30, 0], wreck: [22, 0] }, mesa: homeMesa },
   moon: { name: '달', R: 80, N: 96, g: .34, sea: 'none', wave: 0, air: 0, at: [150, 385, 215], sky: ['#0a0a1c', '#0a0a1c', '#15152e'], rim: '#dfe4ff', trees: 0, deco: 130, props: 46, herds: 3, vents: 0, stars: 10,
     place: { spawn: D(0, 1, .12), base: D(.55, .8, .1), crater: D(-.75, .3, .6), flag: D(.2, -.2, .97), icepit: D(-.3, -.9, -.3), rille: D(.8, -.1, -.6) },

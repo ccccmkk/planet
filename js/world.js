@@ -1,7 +1,7 @@
 // 지형과 배치. 높이와 바이옴은 미리 구운 js/terrain.js에서 읽는다. 그림과 충돌이 같은 격자를 써서 발이 안 뜬다.
 import { Vector3 as V, Quaternion as Q, Matrix4 } from 'three';
 import { R, N, M, pid, cfg, PLANETS, setPlanet, at, AX, clamp, smooth, rng, hash, noise, nz, D, ang, PLACE, NAMES, REGION, MESA, dirOf } from './places.js';
-import { TRIALS, GAP, DAIS } from './trials.js';
+import { TRIALS, GAP, DAIS } from './trials.js'; import * as TW from './town.js';
 export { R, N, M, pid, cfg, PLANETS, at, clamp, smooth, rng, noise, D, ang, PLACE, NAMES, REGION, MESA };
 
 // ── 격자 ──
@@ -18,6 +18,7 @@ function locate(d) {
   const u = (Math.atan((d.x * a[0] + d.y * a[1] + d.z * a[2]) / m) * 4 / Math.PI + 1) * N / 2, v = (Math.atan((d.x * b[0] + d.y * b[1] + d.z * b[2]) / m) * 4 / Math.PI + 1) * N / 2;
   cell.f = f; cell.i = clamp(u | 0, 0, N - 1); cell.j = clamp(v | 0, 0, N - 1); cell.x = u - cell.i; cell.y = v - cell.j; return cell;
 }
+const rawHeight = d => heightAt(d);
 export function heightAt(d) { // 단위 벡터가 아니어도 된다
   const { f, i, j, x, y } = locate(d), H = HGT[f], k = j * M + i;
   return x + y < 1 ? H[k] + (H[k + 1] - H[k]) * x + (H[k + M] - H[k]) * y : H[k + M + 1] + (H[k + M] - H[k + M + 1]) * (1 - x) + (H[k + 1] - H[k + M + 1]) * (1 - y);
@@ -103,6 +104,7 @@ export const ground = (dir, up = 0) => dir.clone().normalize().multiplyScalar(R 
 const build = (dir, yaw, base, list) => { const q = frame(dir, yaw), o = dir.clone().multiplyScalar(R + base); for (const [x, y, z, hx, hy, hz, col, ry = 0, rx = 0, nowin = 0] of list) addBox(mkBox(new V(x, y, z).applyQuaternion(q).add(o), q.clone().multiply(new Q().setFromAxisAngle(new V(0, 1, 0), ry)).multiply(new Q().setFromAxisAngle(new V(1, 0, 0), rx)), new V(hx, hy, hz), { col, kind: 'block', nowin })); };
 export const TREES = [], STARS = [], VENTS = [], PROPS = [], ISLES = [], DECO = [], MILLS = [], VIEWS = [], SITES = [];
 function* populate() {
+  const VL = PLACE.village, heightAt = d => VL && ang(d, VL) < 33.4 ? -9 : rawHeight(d); TW.reset(); // 마을 섬은 나중에 솟았다. 여기서는 바다로 쳐야 나무와 물건 번호가 예전 저장과 맞는다
   for (const l of [TREES, STARS, VENTS, PROPS, ISLES, DECO, MILLS, VIEWS, SITES, boxes]) l.length = 0; grid.clear(); TREES.big = null;
   const r = rng(pid === 'home' ? 20261230 : hash(R, N, 3) * 1e9 | 0), rd = () => D(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1), n = new V(), pick = l => l[r() * l.length | 0], star = (d, up = 1.2) => STARS.push(ground(d, up)), view = (name, d, h) => VIEWS.push({ id: name, dir: d.clone(), p: d.clone().multiplyScalar(R + h) });
   if (pid === 'home') {
@@ -163,6 +165,7 @@ function* populate() {
   const herds = pid !== 'home' ? [near(PLACE.spawn, 9, -9)] : [near(PLACE.spawn, 9, -9), near(PLACE.town, 5, 25), near(PLACE.forest, 14, 12), near(PLACE.blossom, 4, 9), near(PLACE.blossom, -16, -9), near(PLACE.snow, 34, -12), near(PLACE.giant, 9, -9), near(PLACE.tower, 9, -9), D(-.3, .8, .55), D(.75, .5, .3)]; for (let t = 0; t < 200 && herds.length < cfg.herds; t++) { const d = rd(); if (heightAt(d) > 1.5 && [0, 1, 6, 9, 11, 12, 14, 15].includes(biomeAt(d)) && herds.every(x => ang(x, d) > R * .3)) herds.push(d); }
   for (const c of herds) for (let i = 0; i < 4; i++) { const d = near(c, (r() - .5) * 6, (r() - .5) * 6); if (heightAt(d) > .4) put('mong', d, .5); }
   for (let t = 0; t < 4000 && PROPS.length < cfg.props; t++) { const d = rd(), h = heightAt(d); normalAt(d, n); if (h < .6 || n.dot(d) < .93 || !free(d) || crowd(d.clone().multiplyScalar(R), 2)) continue; put(pick(['rock', 'rock', 'rock', 'log', 'crate', 'plank', 'rock']), d); }
+  if (VL) TW.village();
   // 퍼즐 돌판: 나무와 장식이 자란 뒤에 그 자리를 비우고 깐다. 나무 번호는 그대로라 예전 저장과 맞는다
   for (const t of TRIALS) if (t.pl === pid) {
     const d = near(PLACE[t.at[0]], t.at[1], t.at[2]), q = frame(d), c = new V(); let h = -9; for (let x = -7; x < 8; x += 1.4) for (let z = -7; z < 8; z += 1.4) h = Math.max(h, heightAt(near(d, x, z))); h = Math.max(h, .2) + .35; const g = t.kind === 'ring' ? 2.6 : DAIS, o = d.clone().multiplyScalar(R + h), W = pid === 'home' ? ['#d9ccb0', '#b9a98a'] : cfg.sea === 'none' ? ['#d5d8e6', '#8f94b0'] : cfg.sea === 'lava' ? ['#54424f', '#8a4a40'] : cfg.sea === 'goo' ? ['#cdb6ea', '#7a5fae'] : ['#f0e4c8', '#7fb8b4'];

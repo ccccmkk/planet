@@ -1,0 +1,17 @@
+// 등불 잇기: 부두에서 받은 불씨가 꺼지기 전에 골목의 화로를 차례로 켜며 등대까지 오른다
+import * as T from 'three';
+import { R, pid } from './world.js'; import { ST, LN as N, trail, bowls, limit } from './town.js'; import { pl } from './player.js'; import * as L from './look.js'; import * as S from './sound.js'; import * as TV from './townview.js'; import { Q, save, hook } from './quest.js';
+const V = T.Vector3, { geo, cyl, scene } = L; let spots = [], run = null; const a = new V();
+export function clear() { for (const s of spots) s.g.removeFromParent(); spots = []; run = null; }
+export function build() { clear(); if (pid !== 'home') return; const l = trail(); if (l.length < 12) return; const ok = Q.done.has('lamps'); TV.gold(ok);
+  for (const { k, c } of bowls(l)) { const g = new T.Group(), bowl = new T.Mesh(BOWL, L.stuff), fire = new T.Mesh(FIRE, L.stuff), p = new V(1.42, 0, 1.42).applyQuaternion(c.q).addScaledVector(c.d, R + c.b + (c.st >= 0 ? ST * .5 : 0)); bowl.castShadow = true; g.position.copy(p); g.quaternion.copy(c.q); fire.position.y = 1.2; fire.visible = ok; g.add(bowl, fire); scene.add(g); spots.push({ k, c, g, fire, p, m: c.d.clone().multiplyScalar(R + c.b + .5) }); } }
+const BOWL = geo([[cyl(.2, .32, .8, 8), '#8d8577', [0, .4, 0], undefined, undefined, 1], [cyl(.5, .26, .34, 10), '#5a5f6e', [0, .95, 0], undefined, undefined, 1]]), FIRE = geo([[new T.ConeGeometry(.3, .8, 7), '#ff8420', [0, .3, 0]], [new T.ConeGeometry(.17, .5, 6), '#ffc860', [.1, .22, .12]]], () => -2);
+const lit = (i, n) => { const s = spots[i]; s.fire.visible = true; L.burst(s.p.clone().addScaledVector(s.c.d, 1.4), 26, ['#ffb04a', '#fff0b8'], 4, .15, .8, 1, 1, true); L.ring(s.p.clone(), s.c.d, 4, '#ffb04a', .4); S.tone(330 * 2 ** (i / 6)); S.buzz(16); };
+export function touch() { if (Q.done.has('lamps') || run || !spots.length || spots[0].p.distanceTo(pl.p) > 3.2) return null; return { label: '불씨 받기', run: () => { run = { i: 1, t: limit(spots, 1) }; spots.forEach(s => s.fire.visible = false); lit(0); hook.toast('불씨가 꺼지기 전에 다음 화로로! 등대까지 여섯 개'); } }; }
+const fail = s => { run = null; spots.forEach(s => s.fire.visible = false); S.play.bonk(); hook.toast(s); };
+export const timer = () => run ? `등불 잇기 ${run.i}/${N}  ${Math.max(0, run.t).toFixed(1)}초` : '';
+export const goal = () => run ? { t: '등불 잇기', p: spots[run.i].m, name: '다음 화로' } : null;
+export const mark = () => spots.length && !run && !Q.done.has('lamps') ? spots[0].m : null;
+export function tick(dt) { const t = performance.now() / 1000; spots.forEach((s, i) => { if (s.fire.visible) { s.fire.scale.set(1, 1 + Math.sin(t * 11 + i * 2) * .14, 1); s.fire.rotation.y = t * 2 + i; } });
+  if (!run) return; run.t -= dt; const s = spots[run.i]; if (pl.st === 'swim' || pl.st === 'dive') return fail('불씨가 물에 꺼졌어. 부두에서 다시 받자'); if (s.m.distanceTo(pl.p) < 2.7) { lit(run.i++); if (run.i === N) return win(); run.t = Math.min(run.t, 6) + limit(spots, run.i); } else if (run.t <= 0) fail('불씨가 꺼졌어. 부두에서 다시 받자'); }
+function win() { run = null; Q.done.add('lamps'); save(); TV.gold(true); L.flash(.25); S.feel('all'); hook.banner('등불 마을에 불이 켜졌다', true); hook.uni('lamps', '등불지기', 30); hook.show(); for (let i = 0; i < 8; i++) setTimeout(() => { const p = pl.p.clone().addScaledVector(pl.up, 12 + Math.random() * 9).add(a.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(22)); L.burst(p, 40, [['#ffb04a', '#fff0b8'], ['#ff7a5a', '#ffd84a'], ['#7fe0d0', '#e8fffa']][i % 3], 8, .26, 1.3, 4, .2, true); S.play.hit(5); }, 300 + i * 320); }

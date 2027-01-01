@@ -2,6 +2,7 @@
 // 폰에서 30만 점을 계산하면 오래 걸려서, 높이(1cm 단위 차이값)와 바이옴을 미리 계산해 글자로 담아 둔다
 import { Vector3 as V } from 'three'; import { writeFileSync } from 'node:fs'; import { deflateRawSync } from 'node:zlib';
 import { R, N, M, PLACE, REGION, MESA, PLANETS, setPlanet, nz, smooth, ang, dirOf, rng, D } from '../js/places.js'; import { colorOf } from '../js/colors.js';
+const hill = r => 1.4 + 21 * (1 - smooth(3, 29.5, r)) * .55 + 21 * .45 * Math.max(0, Math.min(1, 1 - (r - 4) / 25)); // js/town.js와 같은 식
 const CD = PLACE.canyon, ca = new V(0, 1, 0).cross(CD).normalize();
 function home(d) {
   const wob = nz(d, 6.7) * 1.7 + nz(d, 2.9, 5) * .7, big = nz(d, 88, 3) * .62 + nz(d, 41, 9) * .28 + nz(d, 17, 1) * .1; let h = big * 27 + 3.4, bi = 0, inR = 0;
@@ -14,6 +15,7 @@ function home(d) {
   for (const [c, r, up] of MESA) h += up * (1 - smooth(r - 1.2, r + 1.2, ang(d, c) + wob * (r > 20 ? 1.8 : 1)));
   { const x = d.dot(ca) * R + nz(d, 30, 6) * 11, y = ang(d, CD); if (y < 80) { const w = (1 - smooth(5, 8.5, Math.abs(x))) * (1 - smooth(60, 80, y)); h = h * (1 - w) + Math.min(h, -1.6) * w; } } // 협곡 강
   const v = ang(d, PLACE.volcano) + wob; h += 40 * Math.pow(1 - smooth(0, 58, v), 1.35) - 13 * (1 - smooth(4, 9, v));
+  { const p = ang(d, PLACE.village), w = nz(d, 9, 21) * 2.6 + nz(d.clone().addScaledVector(D(.3, .8, .5), nz(d, 11, 5) * .05), 4.2, 8) * 2.2; if (p < 33) { const top = hill(p) - 3.6 - 2 * smooth(24, 29, p), rock = -1.2 + w * 1.5 + Math.pow(1 - Math.abs(nz(d, 6, 33)), 3) * 2.4, k = smooth(26, 29.5, p), H = p < 29.5 ? top * (1 - k) + rock * k : rock; h = Math.max(h, H * (1 - smooth(30, 33, p)) + h * smooth(30, 33, p)); } } // 등불 마을 언덕. 바위 기슭은 노이즈로 좌표를 한 번 휘어 만든다
   return [h + nz(d, 2.3) * .14, bi];
 }
 // ── 다른 행성들 ──
