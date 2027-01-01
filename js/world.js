@@ -173,6 +173,8 @@ function* populate() {
     build(d, 0, h, [[0, -2.2, 0, g, 2.2, g, W[0], 0, 0, 1], [0, -2.6, 0, g + .8, 2.3, g + .8, W[1], 0, 0, 1], ...(g > 4 ? [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => [x * (g - .5), .7, z * (g - .5), .4, .8, .4, W[1], 0, 0, 1]) : [])]);
     if (t.kind === 'beam') for (const [x, z] of t.wall) build(d, 0, h, [[x * GAP, .8, z * GAP, .6, .9, .6, W[1], 0, 0, 1]]); SITES.push({ ...t, d, q, iq: q.clone().invert(), o });
   }
+  // 보이는데 안 막히던 것: 산호
+  for (const o of DECO) if (o.k === 'coral') addBox(mkBox(o.dir.clone().multiplyScalar(R + o.h + .75 * o.s), o.q, new V(.55, .8, .55).multiplyScalar(o.s), { kind: 'deco' }));
 }
 // 도시 자리: 나무와 물건을 다 놓은 뒤에 땅을 고르고 그 자리를 비운다. 번호는 그대로라 예전 저장과 맞는다
 export function level(dir, rad, inn, f, bio) { // f(방향, 예전 높이): 새 높이. inn(방향): 건물이 선 자리인지

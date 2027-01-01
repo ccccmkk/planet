@@ -10,8 +10,9 @@ export const pl = {
   dashT: 0, dashCd: 0, dashV: 0, airDash: false, pound: 0, poundFrom: 0, superT: 0, surf: 'grass', charge: 0, drift: 0, dl: 0, boost: 0, slip: 0, vf: 0, steer: 0, bg: 0, throwT: 0, hop: 0,
 };
 const say = (e, x) => pl.ev.push([e, x]);
+export const solids = []; // 세워 둔 우주선처럼 자리가 바뀌는 것
 export function contacts(p, r) {
-  const o = []; if (p.length() - R < 62) touchTerrain(p, r, o); for (const B of boxesAt(p)) touchBox(p, r, B, o);
+  const o = []; if (pl.room) { for (const B of pl.room.boxes) touchBox(p, r, B, o); return o; } for (const B of solids) touchBox(p, r, B, o); if (p.length() - R < 62) touchTerrain(p, r, o); for (const B of boxesAt(p)) touchBox(p, r, B, o);
   for (const k of bodies) if (k !== pl.held && k.p.distanceTo(p) < k.rad + r) for (const s of k.parts) touchBox(p, r, s.box, o, k); return o;
 }
 const flat = (v, n) => v.addScaledVector(n, -v.dot(n));
@@ -24,7 +25,7 @@ export function update(dt, inp) {
   wish.set(0, 0, 0).addScaledVector(inp.fwd, inp.y).addScaledVector(inp.right, inp.x); flat(wish, u); if (inp.auto) wish.copy(inp.auto); const mag = inp.auto ? 1 : Math.min(1, Math.hypot(inp.x, inp.y)); if (mag > .05) wish.setLength(mag); else wish.set(0, 0, 0); pl.moving = mag > .05 ? mag : 0;
   if (pl.st === 'seat') return seated(dt, inp); if (mode[pl.st]) return mode[pl.st](dt, inp);
   if (pl.st === 'climb') climb(dt, inp); else if (pl.st === 'bike') ride(dt, inp); else if (pl.st === 'dive') dive(dt, inp); else walk(dt, inp);
-  pl.up.copy(pl.p).normalize(); const g = R + heightAt(pl.p); if (pl.p.length() < g - .1) { pl.p.setLength(g + RAD); if (pl.v.dot(pl.up) < 0) flat(pl.v, pl.up); }
+  pl.up.copy(pl.p).normalize(); const g = pl.room ? 0 : R + heightAt(pl.p); if (pl.p.length() < g - .1) { pl.p.setLength(g + RAD); if (pl.v.dot(pl.up) < 0) flat(pl.v, pl.up); }
   hold(dt, inp);
 }
 function turn(d, k) { if (d.lengthSq() < 1e-4) return; a.copy(d).normalize(); if (pl.face.dot(a) < -.98) pl.face.addScaledVector(b.crossVectors(pl.up, a), .3); pl.face.lerp(a, k).normalize(); }

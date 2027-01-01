@@ -1,7 +1,7 @@
 // 스킬: 여섯 가지 중 세 개를 칸에 넣고 버튼이나 1, 2, 3으로 쓴다
 import * as T from 'three';
 import { R, cfg, heightAt, boxesAt, addBox, removeBox, mkBox, frame, waterAt } from './world.js';
-import { bodies, blast } from './physics.js'; import { pl, mode, grab } from './player.js'; import * as L from './look.js'; import * as S from './sound.js'; import { scan } from './quest.js';
+import { bodies, blast } from './physics.js'; import { pl, mode, grab, contacts } from './player.js'; import * as L from './look.js'; import * as S from './sound.js'; import { scan } from './quest.js';
 const V = T.Vector3, a = new V(), b = new V();
 export const SKILLS = {
   gust: { name: '돌풍', cd: 6, say: '바람을 타고 높이 솟는다', col: '#d9fff6', art: '..1...|.111..|11.11.|...1..|..111.|.1...1' },
@@ -18,7 +18,7 @@ export function aim(dir, far = 42) { // 카메라가 보는 쪽에서 처음 닿
   const o = L.cam.position, p = new V(); for (let d = 2; d < far + 9; d += .35) { p.copy(o).addScaledVector(dir, d); if (p.distanceTo(pl.p) < 2) continue; if (p.length() < R + heightAt(p)) return p; for (const B of boxesAt(p)) { a.subVectors(p, B.c).applyQuaternion(B.iq); if (Math.abs(a.x) < B.h.x && Math.abs(a.y) < B.h.y && Math.abs(a.z) < B.h.z) return p; } } return null; }
 let zip = null; mode.zip = (dt, inp) => { // 줄을 타고 날아가는 동안
   if (!zip) { pl.st = 'air'; return; } zip.t += dt; a.subVectors(zip.p, pl.p); const d = a.length(); if (d < 1.5 || zip.t > 2 || inp.jump || zip.stuck > .15) { pl.st = 'air'; pl.air = 0; pl.v.copy(a.normalize()).multiplyScalar(5).addScaledVector(pl.up, 7.5); pl.airDash = false; zip = null; pl.ev.push(['hop']); return; }
-  pl.v.copy(a.normalize()).multiplyScalar(Math.min(36, 14 + zip.t * 60)); const p0 = b.copy(pl.p); pl.p.addScaledVector(pl.v, dt); const g = R + heightAt(pl.p) + .5; if (pl.p.length() < g) pl.p.setLength(g); if (p0.distanceTo(pl.p) < pl.v.length() * dt * .3) zip.stuck = (zip.stuck || 0) + dt; pl.face.copy(pl.v).addScaledVector(pl.up, -pl.v.dot(pl.up)); if (pl.face.lengthSq() < .01) pl.face.set(pl.up.y, pl.up.z, -pl.up.x); pl.face.normalize();
+  pl.v.copy(a.normalize()).multiplyScalar(Math.min(36, 14 + zip.t * 60)); const p0 = b.copy(pl.p).clone(); for (let i = 0, n = Math.ceil(pl.v.length() * dt / .3); i < n; i++) { pl.p.addScaledVector(pl.v, dt / n); let h = 0; for (const o of contacts(pl.p, .5)) if (o.d < .5) { pl.p.addScaledVector(o.n, o.d < 0 ? .5 - o.d : .5 - o.d); h = 1; } if (h && i) break; } const g = R + heightAt(pl.p) + .5; if (pl.p.length() < g) pl.p.setLength(g); if (p0.distanceTo(pl.p) < pl.v.length() * dt * .3) zip.stuck = (zip.stuck || 0) + dt; pl.face.copy(pl.v).addScaledVector(pl.up, -pl.v.dot(pl.up)); if (pl.face.lengthSq() < .01) pl.face.set(pl.up.y, pl.up.z, -pl.up.x); pl.face.normalize();
   for (let i = 1; i < 12; i++) L.puff(a.copy(pl.p).lerp(zip.p, i / 12), b.set(0, 0, 0), i % 2 ? '#ffd84a' : '#fff6cf', .1, .05, 0, true); };
 export function use(k, dir, hook) { // 쓰면 true
   const K = SKILLS[k]; if (!K || cool[k] || ['ship', 'seat', 'bike', 'zip'].includes(pl.st)) return false; const u = pl.up, p = pl.p, ok = () => { cool[k] = K.cd; S.feel('boost', 1); return true; };
